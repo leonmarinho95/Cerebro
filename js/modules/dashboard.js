@@ -11,19 +11,23 @@
 //
 // Tudo é acionável inline: marcar rotina, concluir tarefa, adiar.
 
-import { watchRoutines, markRoutineDone, undoRoutineDone, hasEntryOn } from "./routines-data.js";
-import { routineStatus, statusLabel, frequencyLabel } from "./routines-logic.js";
+import {
+  watchRoutines, markRoutineDone, undoRoutineDone, hasEntryOn,
+  postponeRoutine, rescheduleRoutines,
+} from "./routines-data.js";
+import { routineStatus, statusLabel, frequencyLabel, planRestart } from "./routines-logic.js";
 import { watchTasks, setTaskDone, snoozeTask } from "./tasks-data.js";
 import { tasksForToday, upcomingTasks, taskDateState } from "./tasks-logic.js";
 import { watchProjects } from "./projects-data.js";
 import { projectProgress } from "./projects-logic.js";
 import { escapeHtml } from "../lib/util.js";
-import { todayKey, relativeDayLabel, diffDays } from "../lib/dates.js";
+import { todayKey, relativeDayLabel, diffDays, addDays, fromDayKey, formatHeaderDate } from "../lib/dates.js";
 import { icons } from "../lib/icons.js";
-import { toast } from "../lib/ui.js";
+import { toast, confirmModal } from "../lib/ui.js";
 import { navigate } from "../router.js";
 
 const UPCOMING_WINDOW = 3; // dias de antecipação
+const RESTART_PER_DAY = 3; // "Recomeçar": quantas rotinas por dia
 
 export function renderDashboard(container, ctx) {
   const { uid } = ctx;
@@ -42,7 +46,7 @@ export function renderDashboard(container, ctx) {
 
   const unsubR = watchRoutines(uid, (routines) => {
     const today = todayKey();
-    routines.forEach((r) => { r._status = routineStatus(r.frequency, r.lastDoneDate, today); });
+    routines.forEach((r) => { r._status = routineStatus(r.frequency, r.lastDoneDate, today, r.dueOverride); });
     state.routines = routines;
     paint();
   });
@@ -90,6 +94,10 @@ function renderDash(el, uid, state) {
   const routinesNow = [...routinesOverdue, ...routinesDue];
   if (routinesNow.length) {
     html += `<div class="section-title">Rotinas de hoje</div>`;
+    // Muitas pendentes acumuladas: oferece recomeçar sem culpa.
+    if (routinesOverdue.length && routinesNow.length > RESTART_PER_DAY) {
+      html += restartBlock(routinesNow.length);
+    }
     html += routinesNow.map((r) => dashRoutineRow(r, false)).join("");
   }
   // Feitas hoje ficam visíveis, esmaecidas, para permitir desfazer.
@@ -151,6 +159,18 @@ function renderDash(el, uid, state) {
   wireActions(el, uid, state, today);
 }
 
+function restartBlock(count) {
+  const days = Math.ceil(count / RESTART_PER_DAY);
+  return `
+    <div class="dash-restart">
+      <div class="dash-restart-text">
+        <strong>${count} rotinas acumularam.</strong>
+        Recomece de hoje: ${RESTART_PER_DAY} por dia, nos próximos ${days} dias.
+      </div>
+      <button class="btn-primary dash-restart-btn" id="dash-restart">Recomeçar a partir de hoje</button>
+    </div>`;
+}
+
 function summaryBlock(pendingRoutines, pendingTasks, doneToday) {
   const total = pendingRoutines + pendingTasks;
   let msg;
@@ -185,6 +205,7 @@ function dashRoutineRow(r, doneToday) {
           <span class="routine-badge">${badge}</span>
         </div>
       </div>
+      ${doneToday ? "" : `<button class="task-snooze routine-snooze" aria-label="Adiar para amanhã">${icons.snooze}</button>`}
     </div>`;
 }
 
@@ -218,7 +239,33 @@ function wireActions(el, uid, state, today) {
         }
       } catch (err) { console.error(err); toast("Não foi possível atualizar"); }
     });
+    row.querySelector(".routine-snooze")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      postponeRoutine(uid, r.id, addDays(today, 1))
+        .then(() => toast("Adiada para amanhã"))
+        .catch((err) => { console.error(err); toast("Erro"); });
+    });
     row.querySelector(".routine-main").addEventListener("click", () => navigate("/rotinas"));
+  });
+
+  // Recomeçar a partir de hoje
+  el.querySelector("#dash-restart")?.addEventListener("click", async () => {
+    const pending = state.routines.filter((r) =>
+      r.lastDoneDate !== today && (r._status.state === "overdue" || r._status.state === "due"));
+    const plan = planRestart(pending, RESTART_PER_DAY, today);
+    if (!plan.length) return;
+    const last = plan[plan.length - 1].date;
+    const ok = await confirmModal(
+      `As ${plan.length} rotinas pendentes serão distribuídas a partir de hoje, ` +
+      `${RESTART_PER_DAY} por dia, até ${formatHeaderDate(fromDayKey(last))}. ` +
+      `As mais frequentes vêm primeiro. Nada é marcado como feito.`,
+      { okLabel: "Recomeçar" }
+    );
+    if (!ok) return;
+    try {
+      await rescheduleRoutines(uid, plan);
+      toast("Recomeçando do zero ✓");
+    } catch (err) { console.error(err); toast("Não foi possível reorganizar"); }
   });
 
   // Tarefas

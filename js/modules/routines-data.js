@@ -106,6 +106,7 @@ export async function markRoutineDone(uid, routine, dateKey = todayKey(), note =
   });
   await updateDoc(userDoc(uid, "routines", routine.id), {
     lastDoneDate: dateKey,
+    dueOverride: null,         // execução real encerra qualquer adiamento
     updatedAt: serverTimestamp(),
   });
 }
@@ -140,4 +141,22 @@ export async function hasEntryOn(uid, routineId, dateKey) {
     query(userSubCol(uid, "routines", routineId, "entries"), where("date", "==", dateKey), limit(1))
   );
   return !snap.empty;
+}
+
+// Adia a próxima ocorrência para dateKey, sem registrar execução.
+export function postponeRoutine(uid, routineId, dateKey) {
+  return updateDoc(userDoc(uid, "routines", routineId), {
+    dueOverride: dateKey,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+// Aplica vários adiamentos de uma vez (plan: [{ id, date }]).
+export async function rescheduleRoutines(uid, plan) {
+  if (!plan.length) return;
+  const batch = writeBatch(db);
+  plan.forEach(({ id, date }) =>
+    batch.update(userDoc(uid, "routines", id), { dueOverride: date, updatedAt: serverTimestamp() })
+  );
+  await batch.commit();
 }

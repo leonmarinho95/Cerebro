@@ -254,7 +254,8 @@ ul, ol { list-style: none; }
   padding: 12px 14px;
   margin-bottom: 8px;
 }
-.routine-row.state-overdue  { border-left-color: var(--late); }
+/* Rotina pendente: mesmo tom de "hoje" — sem vermelho, sem dívida. */
+.routine-row.state-overdue  { border-left-color: var(--due); }
 .routine-row.state-due      { border-left-color: var(--due); }
 .routine-row.state-upcoming { border-left-color: var(--border); }
 .routine-row.state-done     { border-left-color: var(--done); opacity: 0.7; }
@@ -286,7 +287,7 @@ ul, ol { list-style: none; }
 }
 .routine-meta .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; }
 .routine-meta .sep { color: var(--text-mute); }
-.state-overdue .routine-badge { color: var(--late); font-weight: 600; }
+.state-overdue .routine-badge { color: var(--due); }
 .state-due .routine-badge { color: var(--due); font-weight: 600; }
 
 /* ---------- Modal ---------- */
@@ -383,7 +384,7 @@ ul, ol { list-style: none; }
   padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
   background: var(--surface-2);
 }
-.pill.state-overdue { color: var(--late); }
+.pill.state-overdue { color: var(--due); }
 .pill.state-due { color: var(--due); }
 .detail-next { color: var(--text-soft); font-size: 0.9rem; margin-bottom: 6px; }
 .detail-section {
@@ -508,6 +509,19 @@ input[type="date"] { color-scheme: dark; }
   font-size: 0.9rem;
   padding: 10px 2px 4px;
 }
+
+/* Cartão "Recomeçar a partir de hoje" */
+.dash-restart {
+  background: var(--surface-1);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.dash-restart-text { color: var(--text-soft); font-size: 0.9rem; line-height: 1.4; }
+.dash-restart-text strong { color: var(--text); display: block; margin-bottom: 2px; }
+.dash-restart-btn { align-self: flex-start; }
 
 /* Bloco "Próximos dias" */
 .soon-card {
@@ -935,6 +949,6 @@ input[type="date"] { color-scheme: dark; }
 .pd-routine .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; }
 .pd-routine-name { flex: 1; min-width: 0; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pd-routine-badge { font-size: 0.78rem; font-weight: 600; color: var(--text-soft); white-space: nowrap; }
-.pd-routine-badge.overdue { color: var(--late); }
+.pd-routine-badge.overdue { color: var(--due); }
 .pd-routine-badge.due { color: var(--due); }
 .pd-routine-badge.done { color: var(--done); }

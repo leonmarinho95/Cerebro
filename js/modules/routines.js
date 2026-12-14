@@ -43,7 +43,7 @@ export function renderRoutines(container, ctx) {
     if (state.routines === null) return;
     const today = todayKey();
     const routines = state.routines;
-    routines.forEach((r) => { r._status = routineStatus(r.frequency, r.lastDoneDate, today); });
+    routines.forEach((r) => { r._status = routineStatus(r.frequency, r.lastDoneDate, today, r.dueOverride); });
     routines.sort(compareRoutines);
     renderList(listEl, subEl, uid, routines, today, state.projectMap);
   }
@@ -74,7 +74,7 @@ function renderList(listEl, subEl, uid, routines, today, projectMap = {}) {
   const due = routines.filter((r) => r._status.state === "due").length;
   const parts = [];
   if (due) parts.push(`${due} vence${due > 1 ? "m" : ""} hoje`);
-  if (overdue) parts.push(`${overdue} atrasada${overdue > 1 ? "s" : ""}`);
+  if (overdue) parts.push(`${overdue} pendente${overdue > 1 ? "s" : ""}`);
   subEl.textContent = parts.length ? parts.join(" · ") : "tudo em dia";
 
   listEl.innerHTML = routines.map((r) => routineRow(r, today, projectMap)).join("");
@@ -259,7 +259,7 @@ function openRoutineForm(uid, routine = null) {
 
 // ---- Detalhe / histórico ----
 async function openRoutineDetail(uid, routine) {
-  const st = routineStatus(routine.frequency, routine.lastDoneDate);
+  const st = routineStatus(routine.frequency, routine.lastDoneDate, undefined, routine.dueOverride);
   const { close, overlay } = openModal(`
     <div class="detail-head">
       <h2 class="modal-title" style="margin:0">${escapeHtml(routine.name)}</h2>
@@ -269,7 +269,9 @@ async function openRoutineDetail(uid, routine) {
       <span class="dot" style="background:${routine.color}"></span>
       ${frequencyLabel(routine.frequency)} · <span class="state-${st.state} pill">${statusLabel(st)}</span>
     </div>
-    <p class="detail-next">Próxima: ${relativeDayLabel(st.dueDate)} (${st.dueDate.split("-").reverse().join("/")})</p>
+    <p class="detail-next">${st.state === "overdue"
+      ? "Pendente — pode fazer quando der"
+      : `Próxima: ${relativeDayLabel(st.dueDate)} (${st.dueDate.split("-").reverse().join("/")})`}</p>
     <h3 class="detail-section">Histórico</h3>
     <div id="d-history" class="history"><p class="empty">Carregando…</p></div>
     <div class="modal-actions">

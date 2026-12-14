@@ -212,7 +212,7 @@ function openProjectDetail(uid, project) {
     routinesSection.style.display = "block";
     const today = todayKey();
     routinesEl.innerHTML = routines.map((r) => {
-      const st = routineStatus(r.frequency, r.lastDoneDate, today);
+      const st = routineStatus(r.frequency, r.lastDoneDate, today, r.dueOverride);
       const doneToday = r.lastDoneDate === today;
       return `
         <div class="pd-routine">
