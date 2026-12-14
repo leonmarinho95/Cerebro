@@ -40,11 +40,12 @@ export function watchProjectTasks(uid, projectId, callback) {
 
 // Cria uma tarefa. dueDate opcional ('YYYY-MM-DD' ou null).
 // projectId opcional (usado a partir da fatia de Projetos).
-export function createTask(uid, { title, dueDate = null, projectId = null, tags = [], checklist = [] }) {
+export function createTask(uid, { title, dueDate = null, dueKind = "target", projectId = null, tags = [], checklist = [] }) {
   return addDoc(userCol(uid, "tasks"), {
     title: title.trim(),
     description: "",
     dueDate,
+    dueKind,              // 'target' (meta, padrão) | 'deadline' (prazo)
     dueTime: null,        // reservado (lembretes, Fase 3)
     priority: null,       // reservado
     status: "open",

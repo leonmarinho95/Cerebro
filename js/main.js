@@ -21,6 +21,7 @@ import { renderProjects } from "./modules/projects.js";
 import { renderMore } from "./modules/more.js";
 import { renderNotes } from "./modules/notes.js";
 import { renderTags } from "./modules/tags.js";
+import { renderEvents } from "./modules/events.js";
 import { openSearch } from "./modules/search.js";
 
 const appEl = document.getElementById("app");
@@ -126,6 +127,10 @@ function registerRoutes() {
   registerRoute("/conhecimento", {
     title: "Conhecimento",
     render: renderNotes,
+  });
+  registerRoute("/datas", {
+    title: "Datas",
+    render: renderEvents,
   });
   registerRoute("/tags", {
     title: "Tags",

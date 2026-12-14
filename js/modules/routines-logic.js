@@ -8,9 +8,9 @@
 //    ocorrência devida. "Marcar feita" sempre parte de hoje.
 //  - Atraso não é exibido como dívida ("atrasada 64 dias"): a rotina fica
 //    apenas "pendente", com a data da última execução como contexto.
-//  - dueOverride (dayKey opcional) adia a próxima ocorrência sem registrar
-//    execução — usado por "Adiar" e "Recomeçar a partir de hoje". Só vale se
-//    for posterior à data calculada; marcar como feita limpa o campo.
+//  - dueOverride (dayKey opcional) define a próxima ocorrência sem registrar
+//    execução — usado por "Adiar", "Recomeçar a partir de hoje" e pelo campo
+//    "Próxima vez em". Quando presente, manda; marcar como feita limpa o campo.
 
 import { addDays, addMonths, todayKey, diffDays, agoLabel } from "../lib/dates.js";
 export { agoLabel };
@@ -35,7 +35,7 @@ export function nextDueDate(frequency, lastDoneDate, today = todayKey()) {
 // Inclui daysUntil (negativo = dias de atraso; 0 = hoje; positivo = faltam).
 export function routineStatus(frequency, lastDoneDate, today = todayKey(), dueOverride = null) {
   let due = nextDueDate(frequency, lastDoneDate, today);
-  if (dueOverride && dueOverride > due) due = dueOverride;
+  if (dueOverride) due = dueOverride;
   const daysUntil = diffDays(today, due);
   let state;
   if (daysUntil < 0) state = "overdue";

@@ -7,6 +7,7 @@ import { watchNotes } from "./notes-data.js";
 import { watchTasks } from "./tasks-data.js";
 import { watchProjects } from "./projects-data.js";
 import { watchRoutines } from "./routines-data.js";
+import { watchEvents } from "./events-data.js";
 import { escapeHtml, normalizeSearch, debounce } from "../lib/util.js";
 import { icons } from "../lib/icons.js";
 import { navigate } from "../router.js";
@@ -26,7 +27,7 @@ export function openSearch(uid) {
       <button class="search-close" id="gs-close" aria-label="Fechar">${icons.close}</button>
     </div>
     <div id="gs-results" class="search-results">
-      <p class="search-hint">Digite para buscar em tarefas, notas, projetos e rotinas.</p>
+      <p class="search-hint">Digite para buscar em tarefas, notas, projetos, rotinas e datas.</p>
     </div>
   `;
   document.body.appendChild(overlay);
@@ -36,12 +37,13 @@ export function openSearch(uid) {
   const resultsEl = overlay.querySelector("#gs-results");
 
   // Estado dos quatro módulos, atualizado em tempo real enquanto a busca abre.
-  const state = { notes: [], tasks: [], projects: [], routines: [] };
+  const state = { notes: [], tasks: [], projects: [], routines: [], events: [] };
   const unsubs = [
     watchNotes(uid, (v) => { state.notes = v; run(); }),
     watchTasks(uid, (v) => { state.tasks = v; run(); }),
     watchProjects(uid, (v) => { state.projects = v; run(); }),
     watchRoutines(uid, (v) => { state.routines = v; run(); }),
+    watchEvents(uid, (v) => { state.events = v; run(); }),
   ];
 
   function close() {
@@ -70,7 +72,7 @@ export function openSearch(uid) {
 function renderResults(el, state, term, go) {
   const q = normalizeSearch(term || "");
   if (!q) {
-    el.innerHTML = `<p class="search-hint">Digite para buscar em tarefas, notas, projetos e rotinas.</p>`;
+    el.innerHTML = `<p class="search-hint">Digite para buscar em tarefas, notas, projetos, rotinas e datas.</p>`;
     return;
   }
 
@@ -92,6 +94,10 @@ function renderResults(el, state, term, go) {
     {
       label: "Rotinas", icon: icons.rotinas, route: "/rotinas",
       items: state.routines.filter(match), title: (x) => x.name,
+    },
+    {
+      label: "Datas", icon: icons.hoje, route: "/datas",
+      items: state.events.filter(match), title: (x) => x.title,
     },
   ];
 

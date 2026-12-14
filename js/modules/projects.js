@@ -11,12 +11,12 @@ import {
   watchTasks, watchProjectTasks, createTask, setTaskDone,
   updateTask, snoozeTask, deleteTask, swapTaskOrder,
 } from "./tasks-data.js";
-import { taskDateState } from "./tasks-logic.js";
+import { taskDateState, taskDateLabel } from "./tasks-logic.js";
 import { watchProjectRoutines, archiveRoutinesByProject } from "./routines-data.js";
 import { routineStatus, statusLabel, frequencyLabel } from "./routines-logic.js";
 import { openModal, toast, confirmModal } from "../lib/ui.js";
 import { escapeHtml, parseTags } from "../lib/util.js";
-import { relativeDayLabel, todayKey, agoLabel, addDays } from "../lib/dates.js";
+import { relativeDayLabel, todayKey, agoLabel, addDays, shortDate } from "../lib/dates.js";
 import { icons } from "../lib/icons.js";
 
 export function renderProjects(container, ctx) {
@@ -312,7 +312,7 @@ function pdTaskRow(t, index, total) {
     <div class="pd-task ${done ? "is-done" : ""}" data-id="${t.id}">
       <button class="task-check ${done ? "checked" : ""}" aria-label="${done ? "Reabrir" : "Concluir"}">${icons.checkSmall}</button>
       <span class="pd-task-title">${escapeHtml(t.title)}</span>
-      ${!done && t.dueDate ? `<span class="task-badge state-${state}">${relativeDayLabel(t.dueDate)}</span>` : ""}
+      ${!done && t.dueDate ? `<span class="task-badge state-${state}">${taskDateLabel(t, relativeDayLabel, shortDate)}</span>` : ""}
       ${reorder}
     </div>`;
 }

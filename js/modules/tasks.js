@@ -7,16 +7,17 @@ import {
   archiveTask, deleteTask, archiveTasksBatch, setTaskDoneOnDate, updateChecklist,
 } from "./tasks-data.js";
 import { watchProjects } from "./projects-data.js";
-import { groupTasks, taskDateState } from "./tasks-logic.js";
+import { groupTasks, taskDateState, taskDateLabel, isDeadline } from "./tasks-logic.js";
 import { splitProjectTasks } from "./projects-logic.js";
 import { openModal, toast, confirmModal } from "../lib/ui.js";
 import { escapeHtml, parseTags } from "../lib/util.js";
-import { todayKey, relativeDayLabel } from "../lib/dates.js";
+import { todayKey, relativeDayLabel, shortDate, addDays } from "../lib/dates.js";
 import { icons } from "../lib/icons.js";
 
 const SECTIONS = [
-  { key: "overdue", label: "Atrasadas" },
+  { key: "overdue", label: "Prazos vencidos" },
   { key: "today", label: "Hoje" },
+  { key: "pending", label: "Pendentes" },
   { key: "upcoming", label: "Em breve" },
   { key: "nodate", label: "Sem data" },
 ];
@@ -89,10 +90,11 @@ function orderByProject(items) {
 }
 
 function renderList(listEl, subEl, uid, groups, projectMap = {}) {
-  const openCount = groups.overdue.length + groups.today.length + groups.upcoming.length + groups.nodate.length;
+  const openCount = groups.overdue.length + groups.today.length + groups.pending.length + groups.upcoming.length + groups.nodate.length;
   const parts = [];
-  if (groups.overdue.length) parts.push(`${groups.overdue.length} atrasada${groups.overdue.length > 1 ? "s" : ""}`);
+  if (groups.overdue.length) parts.push(`${groups.overdue.length} prazo${groups.overdue.length > 1 ? "s" : ""} vencido${groups.overdue.length > 1 ? "s" : ""}`);
   if (groups.today.length) parts.push(`${groups.today.length} hoje`);
+  if (groups.pending.length) parts.push(`${groups.pending.length} pendente${groups.pending.length > 1 ? "s" : ""}`);
   subEl.textContent = openCount === 0 ? "nada pendente" : (parts.join(" · ") || `${openCount} pendente${openCount > 1 ? "s" : ""}`);
 
   if (openCount === 0 && groups.done.length === 0) {
@@ -166,7 +168,7 @@ function renderList(listEl, subEl, uid, groups, projectMap = {}) {
   });
 
   // Liga ações das linhas visíveis
-  const visible = [...groups.overdue, ...groups.today, ...groups.upcoming, ...groups.nodate];
+  const visible = [...groups.overdue, ...groups.today, ...groups.pending, ...groups.upcoming, ...groups.nodate];
   if (showDone) visible.push(...groups.done);
   listEl.querySelectorAll(".task-row").forEach((row) => {
     const id = row.dataset.id;
@@ -211,7 +213,7 @@ function taskRow(t, projectMap = {}, nextIds = null) {
   const state = taskDateState(t);
   const meta = [];
   if (!done && t.dueDate) {
-    meta.push(`<span class="task-badge state-${state}">${relativeDayLabel(t.dueDate)}</span>`);
+    meta.push(`<span class="task-badge state-${state}">${taskDateLabel(t, relativeDayLabel, shortDate)}</span>`);
   }
   // Selo do projeto (cor + nome) quando a tarefa pertence a um projeto.
   const proj = t.projectId ? projectMap[t.projectId] : null;
@@ -268,6 +270,7 @@ function taskRow(t, projectMap = {}, nextIds = null) {
 function openTaskForm(uid, task = null) {
   const editing = !!task;
   const due = task?.dueDate || "";
+  let dueKind = task?.dueKind === "deadline" ? "deadline" : "target";
   const tagsStr = (task?.tags || []).join(", ");
   // Cópia local do checklist, editada no formulário e salva junto.
   let checklist = (task?.checklist || []).map((it) => ({ text: it.text, done: !!it.done }));
@@ -288,6 +291,14 @@ function openTaskForm(uid, task = null) {
         <button type="button" class="chip" id="t-clear">Sem data</button>
       </div>
     </label>
+    <div class="field" id="t-kind-field" style="display:${due ? "block" : "none"}">
+      <span class="field-label">Essa data é</span>
+      <div class="chip-row" id="t-kind">
+        <button type="button" class="chip ${dueKind === "target" ? "sel" : ""}" data-k="target">Meta</button>
+        <button type="button" class="chip ${dueKind === "deadline" ? "sel" : ""}" data-k="deadline">Prazo</button>
+      </div>
+      <p class="freq-preview" id="t-kind-hint"></p>
+    </div>
     <label class="field">
       <span class="field-label">Tags (separadas por vírgula)</span>
       <input id="t-tags" type="text" placeholder="carro, casa" value="${escapeHtml(tagsStr)}" />
@@ -327,12 +338,32 @@ function openTaskForm(uid, task = null) {
 
   const titleEl = overlay.querySelector("#t-title");
   const dueEl = overlay.querySelector("#t-due");
-  overlay.querySelector("#t-today").addEventListener("click", () => { dueEl.value = todayKey(); });
-  overlay.querySelector("#t-tomorrow").addEventListener("click", () => {
-    const d = new Date(); d.setDate(d.getDate() + 1);
-    dueEl.value = d.toISOString().slice(0, 10);
+  // Meta × prazo: só aparece quando há data.
+  const kindField = overlay.querySelector("#t-kind-field");
+  const kindHint = overlay.querySelector("#t-kind-hint");
+  const syncKind = () => {
+    kindField.style.display = dueEl.value ? "block" : "none";
+    kindHint.textContent = dueKind === "deadline"
+      ? "Compromisso real: se passar, fica vermelho em “Prazos vencidos”."
+      : "Data que você escolheu: se passar, só fica pendente, sem cobrança.";
+  };
+  overlay.querySelector("#t-kind").addEventListener("click", (e) => {
+    const b = e.target.closest(".chip");
+    if (!b) return;
+    dueKind = b.dataset.k;
+    overlay.querySelectorAll("#t-kind .chip").forEach((c) => c.classList.toggle("sel", c === b));
+    syncKind();
   });
-  overlay.querySelector("#t-clear").addEventListener("click", () => { dueEl.value = ""; });
+  dueEl.addEventListener("change", syncKind);
+  syncKind();
+
+  overlay.querySelector("#t-today").addEventListener("click", () => { dueEl.value = todayKey(); syncKind(); });
+  overlay.querySelector("#t-tomorrow").addEventListener("click", () => {
+    // Data local (toISOString usaria UTC e podia pular um dia à noite).
+    dueEl.value = addDays(todayKey(), 1);
+    syncKind();
+  });
+  overlay.querySelector("#t-clear").addEventListener("click", () => { dueEl.value = ""; syncKind(); });
 
   // ----- Checklist (lista interna) -----
   const wrapEl = overlay.querySelector("#t-checklist-wrap");
@@ -403,8 +434,9 @@ function openTaskForm(uid, task = null) {
     // Remove itens de checklist vazios antes de salvar.
     const cleanChecklist = checklist.filter((it) => it.text.trim()).map((it) => ({ text: it.text.trim(), done: it.done }));
     try {
-      if (editing) { await updateTask(uid, task.id, { title, dueDate, tags, checklist: cleanChecklist }); toast("Tarefa atualizada"); }
-      else { await createTask(uid, { title, dueDate, tags, checklist: cleanChecklist }); toast("Tarefa criada"); }
+      const kind = dueDate ? dueKind : "target";
+      if (editing) { await updateTask(uid, task.id, { title, dueDate, dueKind: kind, tags, checklist: cleanChecklist }); toast("Tarefa atualizada"); }
+      else { await createTask(uid, { title, dueDate, dueKind: kind, tags, checklist: cleanChecklist }); toast("Tarefa criada"); }
       close();
     } catch (err) { console.error(err); toast("Erro ao salvar"); }
   });

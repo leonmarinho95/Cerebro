@@ -17,11 +17,14 @@ import {
 } from "./routines-data.js";
 import { routineStatus, statusLabel, frequencyLabel, planRestart } from "./routines-logic.js";
 import { watchTasks, setTaskDone, snoozeTask } from "./tasks-data.js";
-import { tasksForToday, upcomingTasks, taskDateState } from "./tasks-logic.js";
+import { tasksForToday, upcomingTasks, taskDateState, taskDateLabel } from "./tasks-logic.js";
 import { watchProjects } from "./projects-data.js";
+import { watchEvents } from "./events-data.js";
+import { eventsToday, eventsSoon, yearsLabel } from "./events-logic.js";
+import { eventRow, openEventForm } from "./events.js";
 import { projectProgress, nextAction, staleDays } from "./projects-logic.js";
 import { escapeHtml } from "../lib/util.js";
-import { todayKey, relativeDayLabel, diffDays, addDays, fromDayKey, formatHeaderDate } from "../lib/dates.js";
+import { todayKey, relativeDayLabel, diffDays, addDays, fromDayKey, formatHeaderDate, shortDate } from "../lib/dates.js";
 import { icons } from "../lib/icons.js";
 import { toast, confirmModal } from "../lib/ui.js";
 import { navigate } from "../router.js";
@@ -36,7 +39,7 @@ export function renderDashboard(container, ctx) {
   const dashEl = document.getElementById("dash");
 
   // Estado local: preenchido pelos listeners; re-renderiza a cada mudança.
-  const state = { routines: null, tasks: null, projects: null };
+  const state = { routines: null, tasks: null, projects: null, events: [] };
 
   function paint() {
     // Aguarda rotinas e tarefas (essenciais); projetos podem chegar depois.
@@ -61,8 +64,13 @@ export function renderDashboard(container, ctx) {
     paint();
   });
 
+  const unsubE = watchEvents(uid, (events) => {
+    state.events = events;
+    paint();
+  });
+
   // Cleanup do roteador: encerra os listeners.
-  return () => { unsubR(); unsubT(); unsubP(); };
+  return () => { unsubR(); unsubT(); unsubP(); unsubE(); };
 }
 
 function renderDash(el, uid, state) {
@@ -89,6 +97,15 @@ function renderDash(el, uid, state) {
   const doneToday = routinesDoneToday.length;
 
   let html = summaryBlock(pendingRoutines, pendingTasks, doneToday);
+
+  // --- Agenda de hoje: compromissos e datas anuais (sem checkbox) ---
+  const agenda = eventsToday(state.events || [], today);
+  if (agenda.length) {
+    html += `<div class="section-title">Agenda de hoje</div>`;
+    html += `<div class="dash-agenda">` +
+      agenda.map((ev) => eventRow({ ev, date: today, days: 0 }, today, { compact: true })).join("") +
+      `</div>`;
+  }
 
   // --- Rotinas: atrasadas + vence hoje (juntas, atrasadas primeiro) ---
   const routinesNow = [...routinesOverdue, ...routinesDue];
@@ -127,13 +144,21 @@ function renderDash(el, uid, state) {
       kind: "task", name: t.title, days: diffDays(today, t.dueDate),
       date: t.dueDate, color: null,
     })),
+    ...eventsSoon(state.events || [], today).map(({ ev, date, days }) => {
+      const years = yearsLabel(ev, date);
+      return {
+        kind: "event", emoji: ev.kind === "yearly" && ev.isBirthday ? "🎂" : ev.kind === "yearly" ? "🔁" : "📅",
+        name: ev.title + (ev.kind === "once" && ev.time ? ` · ${ev.time}` : "") + (years ? ` · ${years}` : ""),
+        days, date, color: null,
+      };
+    }),
   ].sort((a, b) => a.days - b.days);
 
   if (soonItems.length) {
     html += `<div class="section-title">Próximos dias</div>`;
     html += `<div class="soon-card">` + soonItems.map((i) => `
       <div class="soon-item">
-        <span class="soon-icon">${i.kind === "routine" ? icons.rotinas : icons.tarefas}</span>
+        <span class="soon-icon">${i.kind === "event" ? `<span class="soon-emoji">${i.emoji}</span>` : i.kind === "routine" ? icons.rotinas : icons.tarefas}</span>
         <span class="soon-name">${escapeHtml(i.name)}</span>
         <span class="soon-when">${relativeDayLabel(i.date)}</span>
       </div>`).join("") + `</div>`;
@@ -152,7 +177,7 @@ function renderDash(el, uid, state) {
         <div class="dash-proj" data-kind="project" data-id="${p.id}">
           <span class="proj-color" style="background:${p.color}"></span>
           <div class="dash-proj-main">
-            <span class="dash-proj-name">${escapeHtml(p.name)}${stale ? ` <span class="proj-stale">parado</span>` : ""}</span>
+            <span class="dash-proj-name"><span class="dash-proj-title">${escapeHtml(p.name)}</span>${stale ? `<span class="proj-stale">parado</span>` : ""}</span>
             ${next ? `<span class="dash-proj-next">${escapeHtml(next.title)}</span>` : ""}
           </div>
           <div class="bar bar-sm"><div class="bar-fill" style="width:${prog.pct}%;background:${p.color}"></div></div>
@@ -222,7 +247,7 @@ function dashTaskRow(t) {
       <button class="task-check" aria-label="Concluir">${icons.checkSmall}</button>
       <div class="task-main">
         <div class="task-title">${escapeHtml(t.title)}</div>
-        ${t.dueDate ? `<div class="task-meta"><span class="task-badge state-${state}">${relativeDayLabel(t.dueDate)}</span></div>` : ""}
+        ${t.dueDate ? `<div class="task-meta"><span class="task-badge state-${state}">${taskDateLabel(t, relativeDayLabel, shortDate)}</span></div>` : ""}
       </div>
       <button class="task-snooze" aria-label="Adiar para amanhã">${icons.snooze}</button>
     </div>`;
@@ -287,6 +312,12 @@ function wireActions(el, uid, state, today) {
       snoozeTask(uid, t).then(() => toast("Adiada para amanhã")).catch(() => toast("Erro"));
     });
     row.querySelector(".task-main").addEventListener("click", () => navigate("/tarefas"));
+  });
+
+  // Datas da agenda: abre o formulário (com o botão do Google Agenda)
+  el.querySelectorAll('[data-kind="event"]').forEach((row) => {
+    const ev = (state.events || []).find((x) => x.id === row.dataset.id);
+    if (ev) row.addEventListener("click", () => openEventForm(uid, ev));
   });
 
   // Projetos

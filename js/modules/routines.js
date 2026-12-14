@@ -5,14 +5,15 @@
 
 import {
   watchRoutines, createRoutine, updateRoutine, archiveRoutine,
-  markRoutineDone, undoRoutineDone, loadEntries, hasEntryOn,
+  markRoutineDone, undoRoutineDone, loadEntries, hasEntryOn, postponeRoutine,
 } from "./routines-data.js";
 import {
   routineStatus, dailyStreak, frequencyLabel, statusLabel, compareRoutines,
+  intervalDays,
 } from "./routines-logic.js";
 import { openModal, toast, confirmModal } from "../lib/ui.js";
 import { escapeHtml } from "../lib/util.js";
-import { todayKey, relativeDayLabel } from "../lib/dates.js";
+import { todayKey, relativeDayLabel, addDays } from "../lib/dates.js";
 import { icons } from "../lib/icons.js";
 import { listActiveProjects, watchProjects } from "./projects-data.js";
 
@@ -70,14 +71,30 @@ function renderList(listEl, subEl, uid, routines, today, projectMap = {}) {
     return;
   }
 
-  const overdue = routines.filter((r) => r._status.state === "overdue").length;
-  const due = routines.filter((r) => r._status.state === "due").length;
+  // Três seções: o que fazer, o que já foi feito hoje, o que vem depois.
+  const doneToday = routines.filter((r) => r.lastDoneDate === today);
+  const pending = routines
+    .filter((r) => r.lastDoneDate !== today && r._status.state !== "upcoming")
+    // Hábitos frequentes primeiro: importam mais hoje que uma rotina mensal.
+    .sort((a, b) =>
+      intervalDays(a.frequency) - intervalDays(b.frequency) ||
+      (a.name || "").localeCompare(b.name || "", "pt-BR"));
+  const upcoming = routines
+    .filter((r) => r.lastDoneDate !== today && r._status.state === "upcoming")
+    .sort((a, b) => a._status.daysUntil - b._status.daysUntil);
+
   const parts = [];
-  if (due) parts.push(`${due} vence${due > 1 ? "m" : ""} hoje`);
-  if (overdue) parts.push(`${overdue} pendente${overdue > 1 ? "s" : ""}`);
+  if (pending.length) parts.push(`${pending.length} pendente${pending.length > 1 ? "s" : ""}`);
+  if (doneToday.length) parts.push(`${doneToday.length} feita${doneToday.length > 1 ? "s" : ""} hoje`);
   subEl.textContent = parts.length ? parts.join(" · ") : "tudo em dia";
 
-  listEl.innerHTML = routines.map((r) => routineRow(r, today, projectMap)).join("");
+  const section = (title, list) => list.length
+    ? `<div class="section-title">${title}</div>` + list.map((r) => routineRow(r, today, projectMap)).join("")
+    : "";
+  listEl.innerHTML =
+    section("Pendentes", pending) +
+    section("Feitas hoje", doneToday) +
+    section("Próximas", upcoming);
 
   // Liga ações de cada linha
   routines.forEach((r) => {
@@ -90,6 +107,12 @@ function renderList(listEl, subEl, uid, routines, today, projectMap = {}) {
     row.querySelector(".routine-main").addEventListener("click", () =>
       openRoutineDetail(uid, r)
     );
+    row.querySelector(".routine-snooze")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      postponeRoutine(uid, r.id, addDays(today, 1))
+        .then(() => toast("Adiada para amanhã"))
+        .catch((err) => { console.error(err); toast("Erro"); });
+    });
   });
 }
 
@@ -118,6 +141,9 @@ function routineRow(r, today, projectMap = {}) {
           ${projSel}
         </div>
       </div>
+      ${!doneToday && st.state !== "upcoming"
+        ? `<button class="task-snooze routine-snooze" aria-label="Adiar para amanhã">${icons.snooze}</button>`
+        : ""}
     </div>`;
 }
 
@@ -147,6 +173,12 @@ function openRoutineForm(uid, routine = null) {
   const editing = !!routine;
   const freq = routine?.frequency || { unit: "day", n: 1 };
   const color = routine?.color || COLORS[0];
+  // Data da próxima ocorrência atual (para edição), se for futura.
+  let nextValue = "";
+  if (routine) {
+    const st = routineStatus(routine.frequency, routine.lastDoneDate, todayKey(), routine.dueOverride);
+    if (st.state === "upcoming") nextValue = st.dueDate;
+  }
 
   const { close } = openModal(`
     <h2 class="modal-title">${editing ? "Editar rotina" : "Nova rotina"}</h2>
@@ -167,6 +199,14 @@ function openRoutineForm(uid, routine = null) {
       </div>
       <p class="freq-preview" id="r-preview"></p>
     </div>
+
+    <label class="field">
+      <span class="field-label">Próxima vez em (opcional)</span>
+      <input id="r-next" type="date" value="${nextValue}" />
+      <p class="freq-preview">${editing
+        ? "Muda só a próxima ocorrência. Depois, segue a repetição a partir de quando você fizer."
+        : "Em branco: começa hoje."}</p>
+    </label>
 
     <div class="field">
       <span class="field-label">Cor</span>
@@ -232,12 +272,16 @@ function openRoutineForm(uid, routine = null) {
     const n = Math.max(1, parseInt(nEl.value || "1", 10));
     const frequency = { unit: unitEl.value, n };
     const projectId = projectEl.value || null;
+    const nextDate = document.getElementById("r-next").value || null;
     try {
       if (editing) {
-        await updateRoutine(uid, routine.id, { name, frequency, color: chosen, projectId });
+        const patch = { name, frequency, color: chosen, projectId };
+        // Só grava a próxima data se o usuário mudou o campo.
+        if ((nextDate || "") !== nextValue) patch.dueOverride = nextDate;
+        await updateRoutine(uid, routine.id, patch);
         toast("Rotina atualizada");
       } else {
-        await createRoutine(uid, { name, frequency, color: chosen, projectId });
+        await createRoutine(uid, { name, frequency, color: chosen, projectId, dueOverride: nextDate });
         toast("Rotina criada");
       }
       close();

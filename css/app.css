@@ -287,6 +287,9 @@ ul, ol { list-style: none; }
 }
 .routine-meta .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; }
 .routine-meta .sep { color: var(--text-mute); }
+/* Em tela estreita, o status desce para a linha de baixo em vez de espremer */
+.routine-meta { flex-wrap: wrap; row-gap: 1px; }
+.routine-meta .routine-badge { white-space: nowrap; }
 .state-overdue .routine-badge { color: var(--due); }
 .state-due .routine-badge { color: var(--due); font-weight: 600; }
 
@@ -335,6 +338,8 @@ ul, ol { list-style: none; }
 }
 .field input[type="text"],
 .field input[type="number"],
+.field input[type="date"],
+.field input[type="time"],
 .field textarea,
 .field select {
   width: 100%;
@@ -455,6 +460,9 @@ ul, ol { list-style: none; }
 .task-meta { margin-top: 3px; }
 .task-badge { font-size: 0.78rem; font-weight: 600; }
 .task-badge.state-overdue { color: var(--late); }
+/* Meta vencida: pendente, sem alarme */
+.task-badge.state-pending { color: var(--due); font-weight: 500; }
+.task-row.state-pending  { border-left-color: var(--due); }
 .task-badge.state-today   { color: var(--due); }
 .task-badge.state-upcoming{ color: var(--soon); }
 
@@ -522,6 +530,38 @@ input[type="date"] { color-scheme: dark; }
 .dash-restart-text { color: var(--text-soft); font-size: 0.9rem; line-height: 1.4; }
 .dash-restart-text strong { color: var(--text); display: block; margin-bottom: 2px; }
 .dash-restart-btn { align-self: flex-start; }
+
+/* ============================================================
+   Datas (compromissos e datas anuais)
+   ============================================================ */
+.ev-row {
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--soon);
+  border-radius: var(--radius);
+  padding: 11px 14px; margin-bottom: 8px;
+  cursor: pointer;
+}
+.ev-row.is-today { border-left-color: var(--due); background: var(--surface-2); }
+.ev-row.is-past { opacity: 0.55; border-left-color: var(--border); }
+.ev-icon { flex: 0 0 24px; font-size: 1.15rem; text-align: center; }
+.ev-main { flex: 1; min-width: 0; }
+.ev-title { font-weight: 600; font-size: 0.96rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-meta { font-size: 0.8rem; color: var(--text-soft); margin-top: 2px; }
+.dash-agenda .ev-row { margin-bottom: 6px; }
+.soon-emoji { font-size: 0.95rem; line-height: 1; }
+
+/* Formulário de datas: campos lado a lado */
+.e-row2, .e-row3 { display: grid; gap: 10px; }
+.e-row2 { grid-template-columns: 1fr 1fr; }
+.e-row3 { grid-template-columns: 64px 1fr 96px; }
+.e-row2 input, .e-row3 input, .e-row3 select {
+  width: 100%; background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 10px; padding: 11px 12px; color: var(--text);
+}
+#e-gcal { margin-bottom: 4px; text-decoration: none; }
+#e-gcal svg { width: 16px; height: 16px; }
 
 /* Bloco "Próximos dias" */
 .soon-card {
@@ -624,10 +664,9 @@ input[type="date"] { color-scheme: dark; }
 }
 .dash-proj:last-child { border-bottom: none; }
 .dash-proj-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.dash-proj-name {
-  font-size: 0.9rem; font-weight: 500;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
+.dash-proj-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 0.9rem; font-weight: 500; }
+.dash-proj-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-proj-name .proj-stale { flex: 0 0 auto; }
 .dash-proj-next {
   font-size: 0.8rem; color: var(--text-soft);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;

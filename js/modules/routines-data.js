@@ -36,11 +36,12 @@ export function watchProjectRoutines(uid, projectId, callback) {
 
 // Cria uma rotina nova. lastDoneDate começa null (devida hoje).
 // projectId opcional: vincula a rotina a um projeto.
-export function createRoutine(uid, { name, frequency, color = "#5a9bd4", tags = [], projectId = null }) {
+export function createRoutine(uid, { name, frequency, color = "#5a9bd4", tags = [], projectId = null, dueOverride = null }) {
   return addDoc(userCol(uid, "routines"), {
     name: name.trim(),
     frequency,                 // { unit, n }
     lastDoneDate: null,
+    dueOverride,               // primeira ocorrência escolhida (opcional)
     entryType: "boolean",      // V1: só feito/não-feito; numeric/session na Fase 2
     unit: null,
     target: null,

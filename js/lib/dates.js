@@ -79,3 +79,9 @@ export function agoLabel(key, baseKey = todayKey()) {
   const m = Math.round(d / 30);
   return m === 1 ? "há 1 mês" : `há ${m} meses`;
 }
+
+// "18 nov" — data curta sem dia da semana.
+export function shortDate(key) {
+  const d = fromDayKey(key);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
