@@ -19,7 +19,7 @@ import { routineStatus, statusLabel, frequencyLabel, planRestart } from "./routi
 import { watchTasks, setTaskDone, snoozeTask } from "./tasks-data.js";
 import { tasksForToday, upcomingTasks, taskDateState } from "./tasks-logic.js";
 import { watchProjects } from "./projects-data.js";
-import { projectProgress } from "./projects-logic.js";
+import { projectProgress, nextAction, staleDays } from "./projects-logic.js";
 import { escapeHtml } from "../lib/util.js";
 import { todayKey, relativeDayLabel, diffDays, addDays, fromDayKey, formatHeaderDate } from "../lib/dates.js";
 import { icons } from "../lib/icons.js";
@@ -144,11 +144,17 @@ function renderDash(el, uid, state) {
   if (activeProjects.length) {
     html += `<div class="section-title">Projetos ativos</div>`;
     html += `<div class="dash-projects">` + activeProjects.map((p) => {
-      const prog = projectProgress((state.tasks || []).filter((t) => t.projectId === p.id && t.status !== "archived"));
+      const ptasks = (state.tasks || []).filter((t) => t.projectId === p.id && t.status !== "archived");
+      const prog = projectProgress(ptasks);
+      const next = nextAction(ptasks);
+      const stale = staleDays(p, ptasks);
       return `
         <div class="dash-proj" data-kind="project" data-id="${p.id}">
           <span class="proj-color" style="background:${p.color}"></span>
-          <span class="dash-proj-name">${escapeHtml(p.name)}</span>
+          <div class="dash-proj-main">
+            <span class="dash-proj-name">${escapeHtml(p.name)}${stale ? ` <span class="proj-stale">parado</span>` : ""}</span>
+            ${next ? `<span class="dash-proj-next">${escapeHtml(next.title)}</span>` : ""}
+          </div>
           <div class="bar bar-sm"><div class="bar-fill" style="width:${prog.pct}%;background:${p.color}"></div></div>
           <span class="dash-proj-count">${prog.done}/${prog.total}</span>
         </div>`;

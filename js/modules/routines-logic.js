@@ -12,7 +12,8 @@
 //    execução — usado por "Adiar" e "Recomeçar a partir de hoje". Só vale se
 //    for posterior à data calculada; marcar como feita limpa o campo.
 
-import { addDays, addMonths, todayKey, diffDays } from "../lib/dates.js";
+import { addDays, addMonths, todayKey, diffDays, agoLabel } from "../lib/dates.js";
+export { agoLabel };
 
 // Próxima data devida (dayKey) a partir da última execução.
 // Se nunca foi executada (lastDoneDate null), está devida hoje.
@@ -104,17 +105,6 @@ export function compareRoutines(a, b) {
     return a._status.daysUntil - b._status.daysUntil;
   }
   return (a.name || "").localeCompare(b.name || "", "pt-BR");
-}
-
-// "ontem", "há 5 dias", "há 3 semanas", "há 2 meses" — contexto neutro.
-export function agoLabel(dayKey, today = todayKey()) {
-  const d = diffDays(dayKey, today);
-  if (d <= 0) return "hoje";
-  if (d === 1) return "ontem";
-  if (d < 14) return `há ${d} dias`;
-  if (d < 60) return `há ${Math.floor(d / 7)} semanas`;
-  const m = Math.round(d / 30);
-  return m === 1 ? "há 1 mês" : `há ${m} meses`;
 }
 
 // Intervalo aproximado em dias (para ordenar por frequência).

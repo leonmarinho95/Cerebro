@@ -67,3 +67,15 @@ export function relativeDayLabel(targetKey, baseKey = todayKey()) {
   if (n > 1) return `em ${n} dias`;
   return `há ${Math.abs(n)} dias`;
 }
+
+// Tempo decorrido, em tom neutro: "hoje", "ontem", "há 5 dias",
+// "há 3 semanas", "há 2 meses".
+export function agoLabel(key, baseKey = todayKey()) {
+  const d = diffDays(key, baseKey);
+  if (d <= 0) return "hoje";
+  if (d === 1) return "ontem";
+  if (d < 14) return `há ${d} dias`;
+  if (d < 60) return `há ${Math.floor(d / 7)} semanas`;
+  const m = Math.round(d / 30);
+  return m === 1 ? "há 1 mês" : `há ${m} meses`;
+}

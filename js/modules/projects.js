@@ -6,7 +6,7 @@ import {
   watchProjects, createProject, updateProject, setProjectDone,
   archiveProject, deleteProject, PROJECT_COLORS,
 } from "./projects-data.js";
-import { projectProgress, compareProjects } from "./projects-logic.js";
+import { projectProgress, compareProjects, nextAction, staleDays } from "./projects-logic.js";
 import {
   watchTasks, watchProjectTasks, createTask, setTaskDone,
   updateTask, snoozeTask, deleteTask, swapTaskOrder,
@@ -16,7 +16,7 @@ import { watchProjectRoutines, archiveRoutinesByProject } from "./routines-data.
 import { routineStatus, statusLabel, frequencyLabel } from "./routines-logic.js";
 import { openModal, toast, confirmModal } from "../lib/ui.js";
 import { escapeHtml, parseTags } from "../lib/util.js";
-import { relativeDayLabel, todayKey } from "../lib/dates.js";
+import { relativeDayLabel, todayKey, agoLabel, addDays } from "../lib/dates.js";
 import { icons } from "../lib/icons.js";
 
 export function renderProjects(container, ctx) {
@@ -65,13 +65,28 @@ function renderProjectList(listEl, subEl, uid, state) {
   }
 
   listEl.innerHTML = projects.map((p) => {
-    const prog = projectProgress(tasksByProject(state.tasks, p.id));
+    const ptasks = tasksByProject(state.tasks, p.id);
+    const prog = projectProgress(ptasks);
     const done = p.status === "done";
+    const next = done ? null : nextAction(ptasks);
+    const stale = staleDays(p, ptasks);
+    const nextLine = done ? "" : next
+      ? `<div class="proj-next"><span class="proj-next-label">Próximo:</span> ${escapeHtml(next.title)}</div>`
+      : prog.total
+        ? `<div class="proj-next muted">Todas as tarefas concluídas — encerrar?</div>`
+        : `<div class="proj-next muted">Sem tarefas — qual o primeiro passo?</div>`;
+    const staleTag = stale
+      ? `<span class="proj-stale">parado ${agoLabel(addDays(todayKey(), -stale))}</span>`
+      : "";
     return `
       <div class="proj-row ${done ? "is-done" : ""}" data-id="${p.id}">
         <span class="proj-color" style="background:${p.color}"></span>
         <div class="proj-main">
-          <div class="proj-name">${escapeHtml(p.name)}${done ? " ✓" : ""}</div>
+          <div class="proj-name-row">
+            <div class="proj-name">${escapeHtml(p.name)}${done ? " ✓" : ""}</div>
+            ${staleTag}
+          </div>
+          ${nextLine}
           <div class="proj-progress">
             <div class="bar"><div class="bar-fill" style="width:${prog.pct}%;background:${p.color}"></div></div>
             <span class="proj-count">${prog.done}/${prog.total}</span>

@@ -568,6 +568,20 @@ input[type="date"] { color-scheme: dark; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .proj-progress { display: flex; align-items: center; gap: 10px; margin-top: 7px; }
+.proj-name-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.proj-name-row .proj-name { min-width: 0; }
+.proj-next {
+  font-size: 0.84rem; color: var(--text-soft); margin-top: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.proj-next-label { color: var(--text-mute); }
+.proj-next.muted { color: var(--text-mute); font-style: italic; }
+/* "parado há X": informação, não alarme */
+.proj-stale {
+  flex: 0 0 auto; font-size: 0.72rem; font-weight: 600; color: var(--due);
+  background: var(--due-soft); padding: 1px 7px; border-radius: 999px;
+  white-space: nowrap;
+}
 .proj-count { font-size: 0.78rem; color: var(--text-mute); font-variant-numeric: tabular-nums; }
 
 /* Barra de progresso */
@@ -609,10 +623,24 @@ input[type="date"] { color-scheme: dark; }
   cursor: pointer;
 }
 .dash-proj:last-child { border-bottom: none; }
+.dash-proj-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .dash-proj-name {
-  flex: 0 0 auto; max-width: 40%; font-size: 0.9rem; font-weight: 500;
+  font-size: 0.9rem; font-weight: 500;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.dash-proj-next {
+  font-size: 0.8rem; color: var(--text-soft);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dash-proj .bar { flex: 0 0 64px; }
+
+/* Tarefas: botão para ver as tarefas de projeto ocultas */
+.proj-hidden-toggle {
+  display: block; width: 100%; margin: 6px 0 4px; padding: 10px;
+  border: 1px dashed var(--border); border-radius: var(--radius);
+  color: var(--text-soft); font-size: 0.85rem; background: none; cursor: pointer;
+}
+.proj-hidden-toggle:hover { background: var(--surface-1); }
 .dash-proj-count { font-size: 0.78rem; color: var(--text-mute); font-variant-numeric: tabular-nums; }
 
 /* ============================================================

@@ -8,6 +8,7 @@ import {
 } from "./tasks-data.js";
 import { watchProjects } from "./projects-data.js";
 import { groupTasks, taskDateState } from "./tasks-logic.js";
+import { splitProjectTasks } from "./projects-logic.js";
 import { openModal, toast, confirmModal } from "../lib/ui.js";
 import { escapeHtml, parseTags } from "../lib/util.js";
 import { todayKey, relativeDayLabel } from "../lib/dates.js";
@@ -22,6 +23,9 @@ const SECTIONS = [
 
 // Preferência de sessão: mostrar ou ocultar as tarefas concluídas.
 let showDone = false;
+// Preferência de sessão: mostrar todas as tarefas de projetos (por padrão,
+// só a próxima ação de cada projeto ativo aparece aqui).
+let showAllProjectTasks = false;
 
 export function renderTasks(container, ctx) {
   const { uid } = ctx;
@@ -43,14 +47,23 @@ export function renderTasks(container, ctx) {
 
   function paint() {
     if (state.tasks === null) return;
-    const groups = groupTasks(state.tasks, todayKey());
+    const today = todayKey();
+    const activeIds = new Set(
+      Object.entries(state.projectMap).filter(([, p]) => p.status === "active").map(([id]) => id)
+    );
+    const split = splitProjectTasks(state.tasks, activeIds, today);
+    const shown = showAllProjectTasks ? state.tasks : split.visible;
+    const groups = groupTasks(shown, today);
+    groups.hiddenCount = split.hidden.length;
+    groups.nextIds = split.nextIds;
+    groups.repaint = paint;
     renderList(listEl, subEl, uid, groups, state.projectMap);
   }
 
   const unsubT = watchTasks(uid, (tasks) => { state.tasks = tasks; paint(); });
   const unsubP = watchProjects(uid, (projects) => {
     const map = {};
-    projects.forEach((p) => { map[p.id] = { name: p.name, color: p.color }; });
+    projects.forEach((p) => { map[p.id] = { name: p.name, color: p.color, status: p.status }; });
     state.projectMap = map;
     paint();
   });
@@ -96,7 +109,17 @@ function renderList(listEl, subEl, uid, groups, projectMap = {}) {
     const items = groups[sec.key];
     if (!items.length) continue;
     html += `<div class="section-title">${sec.label}</div>`;
-    html += orderByProject(items).map((t) => taskRow(t, projectMap)).join("");
+    html += orderByProject(items).map((t) => taskRow(t, projectMap, groups.nextIds)).join("");
+  }
+
+  // Tarefas de projeto ocultas: só a próxima de cada projeto fica na lista.
+  if (groups.hiddenCount) {
+    html += `
+      <button class="proj-hidden-toggle" id="proj-hidden-toggle">
+        ${showAllProjectTasks
+          ? "Mostrar só a próxima tarefa de cada projeto"
+          : `+ ${groups.hiddenCount} tarefa${groups.hiddenCount > 1 ? "s" : ""} de projetos (ver todas)`}
+      </button>`;
   }
 
   // Seção Concluídas: recolhível, com ação de arquivar todas.
@@ -115,6 +138,11 @@ function renderList(listEl, subEl, uid, groups, projectMap = {}) {
   }
 
   listEl.innerHTML = html;
+
+  document.getElementById("proj-hidden-toggle")?.addEventListener("click", () => {
+    showAllProjectTasks = !showAllProjectTasks;
+    groups.repaint();
+  });
 
   // Toggle mostrar/ocultar concluídas
   const toggle = document.getElementById("done-toggle");
@@ -178,7 +206,7 @@ function renderList(listEl, subEl, uid, groups, projectMap = {}) {
   });
 }
 
-function taskRow(t, projectMap = {}) {
+function taskRow(t, projectMap = {}, nextIds = null) {
   const done = t.status === "done";
   const state = taskDateState(t);
   const meta = [];
@@ -188,7 +216,8 @@ function taskRow(t, projectMap = {}) {
   // Selo do projeto (cor + nome) quando a tarefa pertence a um projeto.
   const proj = t.projectId ? projectMap[t.projectId] : null;
   if (proj) {
-    meta.push(`<span class="task-proj"><span class="task-proj-dot" style="background:${proj.color}"></span>${escapeHtml(proj.name)}</span>`);
+    const isNext = !done && nextIds?.has(t.id);
+    meta.push(`<span class="task-proj"><span class="task-proj-dot" style="background:${proj.color}"></span>${isNext ? "próximo · " : ""}${escapeHtml(proj.name)}</span>`);
   }
   // Tags da tarefa
   (t.tags || []).forEach((tag) => {
