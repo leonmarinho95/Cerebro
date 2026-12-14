@@ -724,7 +724,7 @@ input[type="date"] { color-scheme: dark; }
   background: var(--surface-2);
   border: 1px solid var(--border);
   padding: 1px 8px 1px 6px; border-radius: 999px;
-  max-width: 160px;
+  max-width: 100%; /* corta só se faltar espaço na linha */
 }
 .task-proj-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 7px; }
 .task-proj { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -953,8 +953,12 @@ input[type="date"] { color-scheme: dark; }
 }
 
 /* Checklist exibido na linha da tarefa */
-.task-row-head { display: flex; align-items: center; gap: 12px; }
-.task-checklist { margin-top: 8px; padding-left: 36px; }
+/* A linha da tarefa ocupa toda a largura; o checklist quebra para baixo.
+   (Antes a cabeça encolhia ao tamanho do texto: o botão de adiar ficava
+   colado ao título e o selo de projeto era cortado.) */
+.task-row { flex-wrap: wrap; }
+.task-row-head { display: flex; align-items: center; gap: 12px; flex: 1 1 100%; min-width: 0; }
+.task-checklist { margin-top: 8px; padding-left: 36px; flex-basis: 100%; }
 .task-cl-summary {
   display: inline-flex; align-items: center; gap: 6px;
   color: var(--text-soft); font-size: 0.82rem; font-weight: 600;
