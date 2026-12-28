@@ -3,7 +3,7 @@
 // O SDK do Firebase e as fontes vêm de CDN e são tratados pela rede/cache do
 // navegador; a persistência de dados do Firestore já é offline-first.
 
-const CACHE = "cerebro-shell-v26";
+const CACHE = "cerebro-shell-v27";
 const SHELL = [
   "./index.html",
   "./css/app.css",
@@ -37,6 +37,11 @@ const SHELL = [
   "./js/modules/events-logic.js",
   "./js/modules/events-data.js",
   "./js/modules/events.js",
+  "./js/modules/log-data.js",
+  "./js/modules/snooze.js",
+  "./js/modules/deadlines-logic.js",
+  "./js/modules/deadlines-data.js",
+  "./js/modules/deadlines.js",
 ];
 
 self.addEventListener("install", (e) => {

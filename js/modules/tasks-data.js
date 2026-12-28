@@ -10,12 +10,13 @@
 
 import {
   addDoc, updateDoc, deleteDoc, query, where, onSnapshot, serverTimestamp,
-  writeBatch, Timestamp,
+  writeBatch, Timestamp, increment,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 import { db } from "../firebase.js";
 import { userCol, userDoc, normalizeSearch } from "../lib/util.js";
-import { addDays, todayKey, fromDayKey } from "../lib/dates.js";
+import { todayKey, fromDayKey } from "../lib/dates.js";
+import { logDone, unlog, logMove, doneTaskLogId } from "./log-data.js";
 
 // Observa todas as tarefas não-arquivadas em tempo real.
 // Traz abertas e concluídas (a UI separa); exclui apenas arquivadas.
@@ -40,13 +41,15 @@ export function watchProjectTasks(uid, projectId, callback) {
 
 // Cria uma tarefa. dueDate opcional ('YYYY-MM-DD' ou null).
 // projectId opcional (usado a partir da fatia de Projetos).
-export function createTask(uid, { title, dueDate = null, dueKind = "target", projectId = null, tags = [], checklist = [] }) {
+export function createTask(uid, { title, dueDate = null, dueKind = "target", projectId = null, tags = [], checklist = [], durationMin = null }) {
   return addDoc(userCol(uid, "tasks"), {
     title: title.trim(),
     description: "",
     dueDate,
     dueKind,              // 'target' (meta, padrão) | 'deadline' (prazo)
     dueTime: null,        // reservado (lembretes, Fase 3)
+    durationMin,          // estimativa em minutos (10 | 30 | 60) ou null
+    snoozeCount: 0,       // quantas vezes foi adiada
     priority: null,       // reservado
     status: "open",
     recurrence: null,     // reservado
@@ -72,26 +75,33 @@ export function updateTask(uid, id, patch) {
   return updateDoc(userDoc(uid, "tasks", id), data);
 }
 
-// Conclui / reabre uma tarefa.
-export function setTaskDone(uid, id, done) {
-  return updateDoc(userDoc(uid, "tasks", id), {
+// Conclui / reabre uma tarefa. O registro (log) acompanha no mesmo batch.
+export function setTaskDone(uid, id, done, title = "") {
+  const batch = writeBatch(db);
+  batch.update(userDoc(uid, "tasks", id), {
     status: done ? "done" : "open",
     completedAt: done ? serverTimestamp() : null,
     updatedAt: serverTimestamp(),
   });
+  if (done) logDone(batch, uid, doneTaskLogId(id), { kind: "task", refId: id, title, day: todayKey() });
+  else unlog(batch, uid, doneTaskLogId(id));
+  return batch.commit();
 }
 
 // Conclui uma tarefa registrando a conclusão numa data específica (dayKey).
 // Útil quando o usuário esqueceu de marcar no dia certo. completedAt recebe
 // meio-dia daquela data (evita ambiguidade de fuso perto da meia-noite).
-export function setTaskDoneOnDate(uid, id, dayKey) {
+export function setTaskDoneOnDate(uid, id, dayKey, title = "") {
   const d = fromDayKey(dayKey);
   d.setHours(12, 0, 0, 0);
-  return updateDoc(userDoc(uid, "tasks", id), {
+  const batch = writeBatch(db);
+  batch.update(userDoc(uid, "tasks", id), {
     status: "done",
     completedAt: Timestamp.fromDate(d),
     updatedAt: serverTimestamp(),
   });
+  logDone(batch, uid, doneTaskLogId(id), { kind: "task", refId: id, title, day: dayKey });
+  return batch.commit();
 }
 
 // Atualiza a lista interna (checklist) de uma tarefa.
@@ -103,13 +113,19 @@ export function updateChecklist(uid, id, items) {
   });
 }
 
-// Adia para amanhã (ou define hoje se não tinha data).
-export function snoozeTask(uid, task) {
-  const base = task.dueDate || todayKey();
-  return updateDoc(userDoc(uid, "tasks", task.id), {
-    dueDate: addDays(base, 1),
+// Adia para um dia escolhido, guardando de quando para quando e o motivo.
+export function snoozeTask(uid, task, dayKey, reason = null) {
+  const batch = writeBatch(db);
+  batch.update(userDoc(uid, "tasks", task.id), {
+    dueDate: dayKey,
+    snoozeCount: increment(1),
     updatedAt: serverTimestamp(),
   });
+  logMove(batch, uid, {
+    kind: "task", refId: task.id, title: task.title, day: todayKey(),
+    from: task.dueDate || null, to: dayKey, reason,
+  });
+  return batch.commit();
 }
 
 export function archiveTask(uid, id) {

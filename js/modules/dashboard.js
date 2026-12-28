@@ -12,14 +12,16 @@
 // Tudo é acionável inline: marcar rotina, concluir tarefa, adiar.
 
 import {
-  watchRoutines, markRoutineDone, undoRoutineDone, hasEntryOn,
-  postponeRoutine, rescheduleRoutines,
+  watchRoutines, markRoutineDone, undoRoutineDone,
 } from "./routines-data.js";
 import { routineStatus, statusLabel, frequencyLabel, planRestart } from "./routines-logic.js";
-import { watchTasks, setTaskDone, snoozeTask } from "./tasks-data.js";
+import { watchTasks, setTaskDone } from "./tasks-data.js";
 import { tasksForToday, upcomingTasks, taskDateState, taskDateLabel } from "./tasks-logic.js";
 import { watchProjects } from "./projects-data.js";
 import { watchEvents } from "./events-data.js";
+import { watchDeadlines } from "./deadlines-data.js";
+import { deadlineItems, groupDeadlines, urgency, daysLabel } from "./deadlines-logic.js";
+import { openSnooze } from "./snooze.js";
 import { eventsToday, eventsSoon, yearsLabel } from "./events-logic.js";
 import { eventRow, openEventForm } from "./events.js";
 import { openReorganize, pendingRoutines } from "./routines.js";
@@ -40,7 +42,7 @@ export function renderDashboard(container, ctx) {
   const dashEl = document.getElementById("dash");
 
   // Estado local: preenchido pelos listeners; re-renderiza a cada mudança.
-  const state = { routines: null, tasks: null, projects: null, events: [] };
+  const state = { routines: null, tasks: null, projects: null, events: [], deadlines: [] };
 
   function paint() {
     // Aguarda rotinas e tarefas (essenciais); projetos podem chegar depois.
@@ -70,8 +72,13 @@ export function renderDashboard(container, ctx) {
     paint();
   });
 
+  const unsubD = watchDeadlines(uid, (deadlines) => {
+    state.deadlines = deadlines;
+    paint();
+  });
+
   // Cleanup do roteador: encerra os listeners.
-  return () => { unsubR(); unsubT(); unsubP(); unsubE(); };
+  return () => { unsubR(); unsubT(); unsubP(); unsubE(); unsubD(); };
 }
 
 function renderDash(el, uid, state) {
@@ -135,6 +142,10 @@ function renderDash(el, uid, state) {
     html += `<p class="dash-empty">Nenhuma tarefa para hoje.</p>`;
   }
 
+  // --- Prazos: vencidos, da semana e já no período de aviso ---
+  // (Tarefas com prazo já aparecem acima e em "Próximos dias".)
+  html += deadlinesBlock(state.deadlines, today);
+
   // --- Próximos dias (antecipação) ---
   const soonItems = [
     ...routinesSoon.map((r) => ({
@@ -191,6 +202,23 @@ function renderDash(el, uid, state) {
   wireActions(el, uid, state, today);
 }
 
+const DEADLINES_SHOWN = 4;
+function deadlinesBlock(deadlines, today) {
+  const g = groupDeadlines(deadlineItems(deadlines, [], today));
+  const list = [...g.now, ...g.prepare];
+  if (!list.length) return "";
+  return `
+    <div class="section-title">Prazos</div>
+    <div class="soon-card">${list.slice(0, DEADLINES_SHOWN).map((i) => `
+      <button class="soon-item soon-btn" data-go="/prazos">
+        <span class="dl-dot u-${urgency(i.days)}"></span>
+        <span class="soon-name">${escapeHtml(i.title)}${i.step ? ` · ${escapeHtml(i.step)}` : ""}</span>
+        <span class="dl-days u-${urgency(i.days)}">${daysLabel(i.days)}</span>
+      </button>`).join("")}
+      ${list.length > DEADLINES_SHOWN ? `<button class="soon-item soon-btn" data-go="/prazos"><span class="soon-name">Mais ${list.length - DEADLINES_SHOWN}, ver todos</span></button>` : ""}
+    </div>`;
+}
+
 function restartBlock(count) {
   const days = Math.ceil(count / RESTART_PER_DAY);
   return `
@@ -237,7 +265,7 @@ function dashRoutineRow(r, doneToday) {
           <span class="routine-badge">${badge}</span>
         </div>
       </div>
-      ${doneToday ? "" : `<button class="task-snooze routine-snooze" aria-label="Adiar para amanhã">${icons.snooze}</button>`}
+      ${doneToday ? "" : `<button class="task-snooze routine-snooze" aria-label="Adiar">${icons.snooze}</button>`}
     </div>`;
 }
 
@@ -248,9 +276,9 @@ function dashTaskRow(t) {
       <button class="task-check" aria-label="Concluir">${icons.checkSmall}</button>
       <div class="task-main">
         <div class="task-title">${escapeHtml(t.title)}</div>
-        ${t.dueDate ? `<div class="task-meta"><span class="task-badge state-${state}">${taskDateLabel(t, relativeDayLabel, shortDate)}</span></div>` : ""}
+        ${t.dueDate ? `<div class="task-meta"><span class="task-badge state-${state}">${taskDateLabel(t, relativeDayLabel, shortDate)}</span>${t.durationMin ? `<span class="task-dur">${t.durationMin} min</span>` : ""}</div>` : ""}
       </div>
-      <button class="task-snooze" aria-label="Adiar para amanhã">${icons.snooze}</button>
+      <button class="task-snooze" aria-label="Adiar">${icons.snooze}</button>
     </div>`;
 }
 
@@ -273,9 +301,7 @@ function wireActions(el, uid, state, today) {
     });
     row.querySelector(".routine-snooze")?.addEventListener("click", (e) => {
       e.stopPropagation();
-      postponeRoutine(uid, r.id, addDays(today, 1))
-        .then(() => toast("Adiada para amanhã"))
-        .catch((err) => { console.error(err); toast("Erro"); });
+      openSnooze(uid, "routine", r);
     });
     row.querySelector(".routine-main").addEventListener("click", () => navigate("/rotinas"));
   });
@@ -291,11 +317,11 @@ function wireActions(el, uid, state, today) {
     if (!t) return;
     row.querySelector(".task-check").addEventListener("click", (e) => {
       e.stopPropagation();
-      setTaskDone(uid, t.id, true).then(() => toast("Concluída ✓")).catch(() => toast("Erro"));
+      setTaskDone(uid, t.id, true, t.title).then(() => toast("Concluída ✓")).catch(() => toast("Erro"));
     });
     row.querySelector(".task-snooze").addEventListener("click", (e) => {
       e.stopPropagation();
-      snoozeTask(uid, t).then(() => toast("Adiada para amanhã")).catch(() => toast("Erro"));
+      openSnooze(uid, "task", t);
     });
     row.querySelector(".task-main").addEventListener("click", () => navigate("/tarefas"));
   });
@@ -305,6 +331,8 @@ function wireActions(el, uid, state, today) {
     const ev = (state.events || []).find((x) => x.id === row.dataset.id);
     if (ev) row.addEventListener("click", () => openEventForm(uid, ev));
   });
+
+  el.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => navigate(b.dataset.go)));
 
   // Projetos
   el.querySelectorAll('[data-kind="project"]').forEach((row) => {

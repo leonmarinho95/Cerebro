@@ -5,7 +5,7 @@
 
 import {
   watchRoutines, createRoutine, updateRoutine, archiveRoutine,
-  markRoutineDone, undoRoutineDone, loadEntries, hasEntryOn, postponeRoutine,
+  markRoutineDone, undoRoutineDone, loadEntries, hasEntryOn,
   rescheduleRoutines,
 } from "./routines-data.js";
 import {
@@ -17,6 +17,7 @@ import { escapeHtml } from "../lib/util.js";
 import { todayKey, relativeDayLabel, addDays, fromDayKey, formatHeaderDate } from "../lib/dates.js";
 import { icons } from "../lib/icons.js";
 import { listActiveProjects, watchProjects } from "./projects-data.js";
+import { openSnooze } from "./snooze.js";
 
 const COLORS = ["#5a9bd4", "#4fb286", "#f0a830", "#e0604d", "#9b87d4", "#d47fa6"];
 
@@ -119,9 +120,7 @@ function renderList(listEl, subEl, uid, routines, today, projectMap = {}) {
     );
     row.querySelector(".routine-snooze")?.addEventListener("click", (e) => {
       e.stopPropagation();
-      postponeRoutine(uid, r.id, addDays(today, 1))
-        .then(() => toast("Adiada para amanhã"))
-        .catch((err) => { console.error(err); toast("Erro"); });
+      openSnooze(uid, "routine", r);
     });
   });
 }

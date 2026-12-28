@@ -1091,3 +1091,63 @@ ul, ol { list-style: none; }
 .pd-routine-badge.overdue { color: var(--due); }
 .pd-routine-badge.due { color: var(--due); }
 .pd-routine-badge.done { color: var(--done); }
+
+/* ============================================================
+   Prazos (radar + lista), Adiar e duração
+   ============================================================ */
+.task-dur { font-size: 0.78rem; color: var(--text-soft); }
+
+.u-late { color: var(--late); }
+.u-near { color: var(--due); }
+.u-ok   { color: var(--text-soft); }
+
+.radar { position: relative; width: 100%; max-width: 360px; margin: 0 auto; }
+.radar svg { display: block; width: 100%; height: auto; }
+.rd-ring { fill: var(--accent); fill-opacity: 0.06; stroke: var(--text-mute); stroke-opacity: 0.45; }
+.rd-me { fill: var(--text); }
+.rd-label { fill: var(--text-soft); font: 500 12px var(--font-body); text-anchor: middle; }
+.rd-dot {
+  position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px;
+  display: grid; place-items: center; border-radius: 50%;
+  border: 2px solid transparent; transition: border-color 0.2s;
+}
+.rd-dot span { width: 15px; height: 15px; border-radius: 50%; background: currentColor; }
+.rd-dot.u-ok { color: var(--text); }
+.rd-dot.sel { border-color: var(--accent); }
+.rd-far { text-align: center; font-size: 0.82rem; color: var(--text-soft); margin-top: 4px; }
+
+.dl-card {
+  background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px; margin-top: 14px;
+}
+.dl-card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.dl-card h2 { font-family: var(--font-display); font-size: 1.2rem; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.dl-days { flex: none; font-weight: 600; font-size: 0.86rem; white-space: nowrap; }
+.dl-step { margin-top: 2px; }
+.dl-info { font-size: 0.86rem; color: var(--text-soft); margin-top: 2px; overflow-wrap: anywhere; }
+.dl-actions { display: flex; gap: 8px; margin-top: 14px; }
+.dl-actions .btn-primary { flex: 1; justify-content: center; }
+
+.dl-list { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.dl-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px;
+  padding: 9px 14px; text-align: left; border-bottom: 1px solid var(--border);
+}
+.dl-row:last-child { border-bottom: none; }
+.dl-row.sel { background: var(--surface-2); }
+.dl-dot { flex: 0 0 10px; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+.dl-main { flex: 1; min-width: 0; }
+.dl-title { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.dl-sub { display: block; font-size: 0.82rem; color: var(--text-soft); }
+.dl-gcal { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.soon-btn { width: 100%; text-align: left; }
+
+.snz-what { color: var(--text-soft); margin-bottom: 16px; overflow-wrap: anywhere; }
+.snz-days { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.snz-day {
+  min-height: 60px; border-radius: 12px; background: var(--surface-2);
+  border: 1px solid var(--border); display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+}
+.snz-day span { font-size: 0.82rem; color: var(--text-soft); }
+.snz-day:active { transform: scale(0.97); }

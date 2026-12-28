@@ -23,6 +23,7 @@ import { renderMore } from "./modules/more.js";
 import { renderNotes } from "./modules/notes.js";
 import { renderTags } from "./modules/tags.js";
 import { renderEvents } from "./modules/events.js";
+import { renderDeadlines } from "./modules/deadlines.js";
 import { openSearch } from "./modules/search.js";
 
 const appEl = document.getElementById("app");
@@ -70,11 +71,11 @@ function renderShell(ctx) {
 
     <nav class="bottombar" aria-label="Navegação principal">
       <button class="tab" data-route="/hoje">${icons.hoje}<span>Hoje</span></button>
-      <button class="tab" data-route="/rotinas">${icons.rotinas}<span>Rotinas</span></button>
+      <button class="tab" data-route="/tarefas">${icons.tarefas}<span>Tarefas</span></button>
       <button class="tab capture" aria-label="Capturar">
         <span class="capture-btn" id="btn-capture">${icons.plus}</span>
       </button>
-      <button class="tab" data-route="/tarefas">${icons.tarefas}<span>Tarefas</span></button>
+      <button class="tab" data-route="/prazos">${icons.prazos}<span>Prazos</span></button>
       <button class="tab" data-route="/mais">${icons.mais}<span>Mais</span></button>
     </nav>
   `;
@@ -118,6 +119,10 @@ function registerRoutes() {
   registerRoute("/tarefas", {
     title: "Tarefas",
     render: renderTasks,
+  });
+  registerRoute("/prazos", {
+    title: "Prazos",
+    render: renderDeadlines,
   });
   registerRoute("/mais", {
     title: "Mais",

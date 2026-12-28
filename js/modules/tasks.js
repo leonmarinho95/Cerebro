@@ -3,11 +3,12 @@
 // Concluídas) em tempo real, com concluir inline, adiar e criar/editar.
 
 import {
-  watchTasks, createTask, updateTask, setTaskDone, snoozeTask,
+  watchTasks, createTask, updateTask, setTaskDone,
   archiveTask, deleteTask, archiveTasksBatch, setTaskDoneOnDate, updateChecklist,
 } from "./tasks-data.js";
 import { watchProjects } from "./projects-data.js";
 import { groupTasks, taskDateState, taskDateLabel, isDeadline } from "./tasks-logic.js";
+import { openSnooze } from "./snooze.js";
 import { splitProjectTasks } from "./projects-logic.js";
 import { openModal, toast, confirmModal } from "../lib/ui.js";
 import { escapeHtml, parseTags } from "../lib/util.js";
@@ -21,6 +22,9 @@ const SECTIONS = [
   { key: "upcoming", label: "Em breve" },
   { key: "nodate", label: "Sem data" },
 ];
+
+// Estimativas de duração oferecidas (minutos).
+export const DURATIONS = [10, 30, 60];
 
 // Preferência de sessão: mostrar ou ocultar as tarefas concluídas.
 let showDone = false;
@@ -176,13 +180,13 @@ function renderList(listEl, subEl, uid, groups, projectMap = {}) {
     if (!task) return;
     row.querySelector(".task-check").addEventListener("click", (e) => {
       e.stopPropagation();
-      setTaskDone(uid, id, task.status !== "done").catch(() => toast("Erro"));
+      setTaskDone(uid, id, task.status !== "done", task.title).catch(() => toast("Erro"));
     });
     row.querySelector(".task-main").addEventListener("click", () => openTaskForm(uid, task));
     const snooze = row.querySelector(".task-snooze");
     if (snooze) snooze.addEventListener("click", (e) => {
       e.stopPropagation();
-      snoozeTask(uid, task).then(() => toast("Adiada para amanhã")).catch(() => toast("Erro"));
+      openSnooze(uid, "task", task);
     });
 
     // Checklist inline: expandir/recolher
@@ -215,6 +219,7 @@ function taskRow(t, projectMap = {}, nextIds = null) {
   if (!done && t.dueDate) {
     meta.push(`<span class="task-badge state-${state}">${taskDateLabel(t, relativeDayLabel, shortDate)}</span>`);
   }
+  if (!done && t.durationMin) meta.push(`<span class="task-dur">${t.durationMin} min</span>`);
   // Selo do projeto (cor + nome) quando a tarefa pertence a um projeto.
   const proj = t.projectId ? projectMap[t.projectId] : null;
   if (proj) {
@@ -226,7 +231,7 @@ function taskRow(t, projectMap = {}, nextIds = null) {
     meta.push(`<span class="note-tag">#${escapeHtml(tag)}</span>`);
   });
   const snoozeBtn = !done
-    ? `<button class="task-snooze" aria-label="Adiar para amanhã">${icons.snooze}</button>`
+    ? `<button class="task-snooze" aria-label="Adiar">${icons.snooze}</button>`
     : "";
 
   // Checklist (lista interna): resumo tocável que expande os itens.
@@ -267,10 +272,11 @@ function taskRow(t, projectMap = {}, nextIds = null) {
 }
 
 // ---- Formulário de criação / edição ----
-function openTaskForm(uid, task = null) {
+export function openTaskForm(uid, task = null) {
   const editing = !!task;
   const due = task?.dueDate || "";
   let dueKind = task?.dueKind === "deadline" ? "deadline" : "target";
+  let durationMin = task?.durationMin || null;
   const tagsStr = (task?.tags || []).join(", ");
   // Cópia local do checklist, editada no formulário e salva junto.
   let checklist = (task?.checklist || []).map((it) => ({ text: it.text, done: !!it.done }));
@@ -298,6 +304,12 @@ function openTaskForm(uid, task = null) {
         <button type="button" class="chip ${dueKind === "deadline" ? "sel" : ""}" data-k="deadline">Prazo</button>
       </div>
       <p class="freq-preview" id="t-kind-hint"></p>
+    </div>
+    <div class="field">
+      <span class="field-label">Quanto tempo leva (opcional)</span>
+      <div class="chip-row" id="t-dur">
+        ${DURATIONS.map((n) => `<button type="button" class="chip ${durationMin === n ? "sel" : ""}" aria-pressed="${durationMin === n}" data-n="${n}">${n} min</button>`).join("")}
+      </div>
     </div>
     <label class="field">
       <span class="field-label">Tags (separadas por vírgula)</span>
@@ -356,6 +368,17 @@ function openTaskForm(uid, task = null) {
   });
   dueEl.addEventListener("change", syncKind);
   syncKind();
+
+  // Duração: tocar de novo na mesma opção limpa.
+  overlay.querySelector("#t-dur").addEventListener("click", (e) => {
+    const b = e.target.closest(".chip");
+    if (!b) return;
+    durationMin = durationMin === +b.dataset.n ? null : +b.dataset.n;
+    overlay.querySelectorAll("#t-dur .chip").forEach((c) => {
+      c.classList.toggle("sel", +c.dataset.n === durationMin);
+      c.setAttribute("aria-pressed", String(+c.dataset.n === durationMin));
+    });
+  });
 
   overlay.querySelector("#t-today").addEventListener("click", () => { dueEl.value = todayKey(); syncKind(); });
   overlay.querySelector("#t-tomorrow").addEventListener("click", () => {
@@ -418,7 +441,7 @@ function openTaskForm(uid, task = null) {
       if (!day) { toast("Escolha uma data"); return; }
       try {
         // Salva primeiro o checklist/edições pendentes, depois conclui na data.
-        await setTaskDoneOnDate(uid, task.id, day);
+        await setTaskDoneOnDate(uid, task.id, day, task.title);
         toast("Concluída em " + day.split("-").reverse().join("/"));
         close();
       } catch (err) { console.error(err); toast("Erro ao concluir"); }
@@ -435,8 +458,8 @@ function openTaskForm(uid, task = null) {
     const cleanChecklist = checklist.filter((it) => it.text.trim()).map((it) => ({ text: it.text.trim(), done: it.done }));
     try {
       const kind = dueDate ? dueKind : "target";
-      if (editing) { await updateTask(uid, task.id, { title, dueDate, dueKind: kind, tags, checklist: cleanChecklist }); toast("Tarefa atualizada"); }
-      else { await createTask(uid, { title, dueDate, dueKind: kind, tags, checklist: cleanChecklist }); toast("Tarefa criada"); }
+      if (editing) { await updateTask(uid, task.id, { title, dueDate, dueKind: kind, durationMin, tags, checklist: cleanChecklist }); toast("Tarefa atualizada"); }
+      else { await createTask(uid, { title, dueDate, dueKind: kind, durationMin, tags, checklist: cleanChecklist }); toast("Tarefa criada"); }
       close();
     } catch (err) { console.error(err); toast("Erro ao salvar"); }
   });

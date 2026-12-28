@@ -5,12 +5,13 @@
 
 import {
   addDoc, updateDoc, deleteDoc, getDocs, query, where, limit,
-  onSnapshot, serverTimestamp, orderBy, writeBatch,
+  onSnapshot, serverTimestamp, orderBy, writeBatch, doc,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 import { db } from "../firebase.js";
 import { userCol, userDoc, userSubCol, normalizeSearch } from "../lib/util.js";
 import { todayKey } from "../lib/dates.js";
+import { logDone, unlog, logMove, doneRoutineLogId } from "./log-data.js";
 
 // Observa todas as rotinas ativas em tempo real.
 // callback recebe um array de rotinas { id, ...dados }.
@@ -98,18 +99,25 @@ export async function deleteRoutine(uid, id) {
 // Marca a rotina como feita numa data (padrão: hoje).
 // Grava uma entry e atualiza lastDoneDate -> recalcula a próxima ocorrência.
 // Atrasos não acumulam: marcar parte sempre da data informada.
-export async function markRoutineDone(uid, routine, dateKey = todayKey(), note = null) {
-  await addDoc(userSubCol(uid, "routines", routine.id, "entries"), {
+// Tudo em um batch: antes eram gravações em sequência e, sem internet, a
+// segunda ficava esperando a primeira chegar ao servidor.
+export function markRoutineDone(uid, routine, dateKey = todayKey(), note = null) {
+  const batch = writeBatch(db);
+  batch.set(doc(userSubCol(uid, "routines", routine.id, "entries")), {
     date: dateKey,
     value: true,
     note: note || null,
     createdAt: serverTimestamp(),
   });
-  await updateDoc(userDoc(uid, "routines", routine.id), {
+  batch.update(userDoc(uid, "routines", routine.id), {
     lastDoneDate: dateKey,
     dueOverride: null,         // execução real encerra qualquer adiamento
     updatedAt: serverTimestamp(),
   });
+  logDone(batch, uid, doneRoutineLogId(routine.id, dateKey), {
+    kind: "routine", refId: routine.id, title: routine.name, day: dateKey,
+  });
+  return batch.commit();
 }
 
 // Desfaz a marcação de uma data: remove a entry daquela data e recalcula
@@ -117,15 +125,17 @@ export async function markRoutineDone(uid, routine, dateKey = todayKey(), note =
 export async function undoRoutineDone(uid, routineId, dateKey) {
   const entriesRef = userSubCol(uid, "routines", routineId, "entries");
   const dupSnap = await getDocs(query(entriesRef, where("date", "==", dateKey)));
-  await Promise.all(dupSnap.docs.map((d) => deleteDoc(d.ref)));
-
-  // Recalcula lastDoneDate como a maior data restante.
-  const restSnap = await getDocs(query(entriesRef, orderBy("date", "desc"), limit(1)));
-  const newLast = restSnap.empty ? null : restSnap.docs[0].data().date;
-  await updateDoc(userDoc(uid, "routines", routineId), {
-    lastDoneDate: newLast,
+  // Recalcula lastDoneDate como a maior data restante (fora as que saem).
+  const restSnap = await getDocs(query(entriesRef, orderBy("date", "desc"), limit(dupSnap.size + 1)));
+  const rest = restSnap.docs.map((d) => d.data().date).filter((d) => d !== dateKey);
+  const batch = writeBatch(db);
+  dupSnap.docs.forEach((d) => batch.delete(d.ref));
+  batch.update(userDoc(uid, "routines", routineId), {
+    lastDoneDate: rest[0] || null,
     updatedAt: serverTimestamp(),
   });
+  unlog(batch, uid, doneRoutineLogId(routineId, dateKey));
+  await batch.commit();
 }
 
 // Carrega o histórico de execuções (datas), mais recente primeiro.
@@ -145,11 +155,17 @@ export async function hasEntryOn(uid, routineId, dateKey) {
 }
 
 // Adia a próxima ocorrência para dateKey, sem registrar execução.
-export function postponeRoutine(uid, routineId, dateKey) {
-  return updateDoc(userDoc(uid, "routines", routineId), {
+export function postponeRoutine(uid, routine, dateKey, reason = null) {
+  const batch = writeBatch(db);
+  batch.update(userDoc(uid, "routines", routine.id), {
     dueOverride: dateKey,
     updatedAt: serverTimestamp(),
   });
+  logMove(batch, uid, {
+    kind: "routine", refId: routine.id, title: routine.name, day: todayKey(),
+    from: routine._status?.dueDate || null, to: dateKey, reason,
+  });
+  return batch.commit();
 }
 
 // Aplica vários adiamentos de uma vez (plan: [{ id, date }]).

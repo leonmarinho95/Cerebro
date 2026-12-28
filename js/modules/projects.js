@@ -9,7 +9,7 @@ import {
 import { projectProgress, compareProjects, nextAction, staleDays } from "./projects-logic.js";
 import {
   watchTasks, watchProjectTasks, createTask, setTaskDone,
-  updateTask, snoozeTask, deleteTask, swapTaskOrder,
+  updateTask, deleteTask, swapTaskOrder,
 } from "./tasks-data.js";
 import { taskDateState, taskDateLabel } from "./tasks-logic.js";
 import { watchProjectRoutines, archiveRoutinesByProject } from "./routines-data.js";
@@ -264,7 +264,7 @@ function openProjectDetail(uid, project) {
       // Concluir/reabrir pelo check
       row.querySelector(".task-check").addEventListener("click", (e) => {
         e.stopPropagation();
-        setTaskDone(uid, t.id, t.status !== "done").catch(() => toast("Erro"));
+        setTaskDone(uid, t.id, t.status !== "done", t.title).catch(() => toast("Erro"));
       });
       // Editar tocando no título
       row.querySelector(".pd-task-title").addEventListener("click", () => openTaskEditForm(uid, t));

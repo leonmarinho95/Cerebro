@@ -11,6 +11,15 @@ const THEMES = [["light", "Claro"], ["dark", "Escuro"], ["auto", "Automático"]]
 export function renderMore(container, ctx) {
   container.innerHTML = `
     <div class="more-menu">
+      <button class="more-item" data-go="/rotinas">
+        <span class="more-icon">${icons.rotinas}</span>
+        <span class="more-text">
+          <span class="more-title">Rotinas</span>
+          <span class="more-sub">Criar, editar e ver o histórico</span>
+        </span>
+        <span class="more-arrow">${icons.chevron}</span>
+      </button>
+
       <button class="more-item" data-go="/projetos">
         <span class="more-icon">${icons.folder}</span>
         <span class="more-text">
