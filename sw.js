@@ -3,7 +3,7 @@
 // O SDK do Firebase e as fontes vêm de CDN e são tratados pela rede/cache do
 // navegador; a persistência de dados do Firestore já é offline-first.
 
-const CACHE = "cerebro-shell-v25";
+const CACHE = "cerebro-shell-v26";
 const SHELL = [
   "./index.html",
   "./css/app.css",
@@ -47,10 +47,12 @@ self.addEventListener("install", (e) => {
   );
 });
 
+// Apaga só as versões antigas DESTE app. Os outros apps ficam no mesmo
+// endereço (github.io) e dividem o armazenamento: não mexer nos deles.
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith("cerebro-") && k !== CACHE).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
