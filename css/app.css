@@ -1,10 +1,14 @@
 /* app.css — Segundo Cérebro / SO Pessoal
    Direção visual: "painel de controle calmo". Fundo escuro azulado para uso
-   confortável de manhã e à noite. O acento âmbar marca o que vence hoje; o
-   vermelho contido, o atrasado. A cor é informação de estado, não decoração. */
+   confortável à noite e tema claro para o dia (js/lib/theme.js escolhe). O
+   âmbar marca só o que vence hoje; o vermelho contido, o atrasado; o violeta,
+   navegação e ações. A cor é informação de estado, não decoração. */
 
 /* ---------- Tokens ---------- */
+/* Tema escuro (padrão) */
 :root {
+  color-scheme: dark;
+
   /* Superfícies (azulado-escuro, não preto puro — menos fadiga) */
   --bg:        #0f141b;
   --surface-1: #161d27;
@@ -15,17 +19,22 @@
   /* Texto */
   --text:      #e6ecf2;
   --text-soft: #a3b0bf;
-  --text-mute: #6b7888;
+  --text-mute: #8593a3;
 
   /* Estados (semânticos) */
   --due:       #f0a830; /* vence hoje — âmbar */
+  --due-line:  #f0a830; /* bordas de "hoje": viva nos dois temas */
   --due-soft:  #3a2f1a;
   --late:      #e0604d; /* atrasado — vermelho contido */
   --late-soft: #36211e;
   --done:      #4fb286; /* concluído — verde discreto */
   --soon:      #5a9bd4; /* próximos dias — azul */
 
-  --accent:    #f0a830;
+  --accent:    #a99bf0; /* navegação e ações — violeta */
+  --on-accent: #14202b; /* texto sobre o acento */
+  --on-done:   #14202b; /* check sobre o verde */
+  --accent-glow: rgba(169, 155, 240, 0.35);
+  --shadow:    rgba(0, 0, 0, 0.4);
 
   /* Tipografia */
   --font-display: "Archivo", system-ui, sans-serif;
@@ -37,6 +46,34 @@
   --gap: 12px;
   --bottombar-h: 64px;
   --maxw: 640px;
+}
+
+/* Tema claro: mesmas cores, escurecidas para manter a leitura no branco */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg:        #f4f6f9;
+  --surface-1: #ffffff;
+  --surface-2: #eaeef3;
+  --surface-3: #dde3ea;
+  --border:    #d8dfe7;
+
+  --text:      #1b2530;
+  --text-soft: #465362;
+  --text-mute: #5f6c7b;
+
+  --due:       #9a5b00;
+  --due-soft:  #fdf0d9;
+  --late:      #b93a28;
+  --late-soft: #fbe4e0;
+  --done:      #23805a;
+  --soon:      #2a6ca8;
+
+  --accent:    #6553c9;
+  --on-accent: #ffffff;
+  --on-done:   #ffffff;
+  --accent-glow: rgba(101, 83, 201, 0.3);
+  --shadow:    rgba(27, 37, 48, 0.18);
 }
 
 /* ---------- Reset ---------- */
@@ -96,6 +133,7 @@ ul, ol { list-style: none; }
   border-radius: 10px;
   color: var(--text-soft);
 }
+.icon-btn svg { width: 22px; height: 22px; }
 .icon-btn:hover { background: var(--surface-2); color: var(--text); }
 
 /* Área de telas */
@@ -149,9 +187,9 @@ ul, ol { list-style: none; }
   width: 56px; height: 56px;
   border-radius: 50%;
   background: var(--accent);
-  color: #14202b;
+  color: var(--on-accent);
   display: grid; place-items: center;
-  box-shadow: 0 6px 18px rgba(240, 168, 48, 0.35);
+  box-shadow: 0 6px 18px var(--accent-glow);
 }
 .capture-btn svg { width: 28px; height: 28px; }
 .capture-btn:active { transform: translateX(-50%) scale(0.92); }
@@ -200,7 +238,7 @@ ul, ol { list-style: none; }
 .auth-tagline { color: var(--text-soft); max-width: 30ch; }
 .btn-primary {
   background: var(--accent);
-  color: #14202b;
+  color: var(--on-accent);
   font-weight: 700;
   padding: 13px 22px;
   border-radius: var(--radius-sm);
@@ -255,8 +293,8 @@ ul, ol { list-style: none; }
   margin-bottom: 8px;
 }
 /* Rotina pendente: mesmo tom de "hoje" — sem vermelho, sem dívida. */
-.routine-row.state-overdue  { border-left-color: var(--due); }
-.routine-row.state-due      { border-left-color: var(--due); }
+.routine-row.state-overdue  { border-left-color: var(--due-line); }
+.routine-row.state-due      { border-left-color: var(--due-line); }
 .routine-row.state-upcoming { border-left-color: var(--border); }
 .routine-row.state-done     { border-left-color: var(--done); opacity: 0.7; }
 
@@ -265,14 +303,19 @@ ul, ol { list-style: none; }
   border-radius: 50%;
   border: 2px solid var(--text-mute);
   display: grid; place-items: center;
-  color: #14202b;
+  color: var(--on-done);
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 .routine-check svg { width: 15px; height: 15px; stroke-width: 3; }
-/* Não marcado: check apenas insinuado, sinalizando que é tocável */
+/* Não marcado: círculo/quadrado vazio; com mouse, o check aparece ao passar */
 .routine-check:not(.checked) { color: var(--text-mute); }
+.routine-check svg, .task-check svg { transition: opacity 0.15s; }
+.routine-check:not(.checked) svg, .task-check:not(.checked) svg { opacity: 0; }
+@media (hover: hover) {
+  .routine-check:not(.checked):hover svg, .task-check:not(.checked):hover svg { opacity: 1; }
+}
 .routine-check:not(.checked):hover { border-color: var(--done); color: var(--done); }
-.routine-check.checked { background: var(--done); border-color: var(--done); color: #14202b; }
+.routine-check.checked { background: var(--done); border-color: var(--done); color: var(--on-done); }
 .routine-check:active { transform: scale(0.9); }
 
 .routine-main { flex: 1; min-width: 0; cursor: pointer; }
@@ -416,7 +459,7 @@ ul, ol { list-style: none; }
   border: 1px solid var(--border);
   padding: 11px 18px; border-radius: 999px;
   font-size: 0.88rem; font-weight: 500;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  box-shadow: 0 8px 24px var(--shadow);
   opacity: 0; pointer-events: none;
   transition: opacity 0.2s, transform 0.2s;
   z-index: 200;
@@ -436,7 +479,7 @@ ul, ol { list-style: none; }
   margin-bottom: 8px;
 }
 .task-row.state-overdue  { border-left-color: var(--late); }
-.task-row.state-today    { border-left-color: var(--due); }
+.task-row.state-today    { border-left-color: var(--due-line); }
 .task-row.state-upcoming { border-left-color: var(--soon); }
 .task-row.state-nodate   { border-left-color: var(--border); }
 .task-row.is-done        { border-left-color: var(--done); opacity: 0.65; }
@@ -451,7 +494,7 @@ ul, ol { list-style: none; }
 }
 .task-check svg { width: 14px; height: 14px; stroke-width: 3; }
 .task-check:not(.checked):hover { border-color: var(--done); color: var(--done); }
-.task-check.checked { background: var(--done); border-color: var(--done); color: #14202b; }
+.task-check.checked { background: var(--done); border-color: var(--done); color: var(--on-done); }
 .task-check:active { transform: scale(0.9); }
 
 .task-main { flex: 1; min-width: 0; cursor: pointer; }
@@ -462,7 +505,7 @@ ul, ol { list-style: none; }
 .task-badge.state-overdue { color: var(--late); }
 /* Meta vencida: pendente, sem alarme */
 .task-badge.state-pending { color: var(--due); font-weight: 500; }
-.task-row.state-pending  { border-left-color: var(--due); }
+.task-row.state-pending  { border-left-color: var(--due-line); }
 .task-badge.state-today   { color: var(--due); }
 .task-badge.state-upcoming{ color: var(--soon); }
 
@@ -485,13 +528,10 @@ ul, ol { list-style: none; }
   font-size: 0.85rem; font-weight: 600;
   padding: 7px 13px; border-radius: 999px;
 }
-.chip.sel { background: var(--accent); color: #14202b; border-color: var(--accent); }
+.chip.sel { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .chip:active { transform: scale(0.96); }
 
 .cap-hint { color: var(--text-mute); font-size: 0.82rem; align-self: center; }
-
-/* Campo de data adota o tema escuro */
-input[type="date"] { color-scheme: dark; }
 
 /* ============================================================
    Dashboard "Hoje"
@@ -503,7 +543,7 @@ input[type="date"] { color-scheme: dark; }
   color: var(--text);
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--due);
+  border-left: 3px solid var(--due-line);
   border-radius: var(--radius);
   padding: 14px 16px;
   margin: 8px 0 4px;
@@ -543,7 +583,7 @@ input[type="date"] { color-scheme: dark; }
   padding: 11px 14px; margin-bottom: 8px;
   cursor: pointer;
 }
-.ev-row.is-today { border-left-color: var(--due); background: var(--surface-2); }
+.ev-row.is-today { border-left-color: var(--due-line); background: var(--surface-2); }
 .ev-row.is-past { opacity: 0.55; border-left-color: var(--border); }
 .ev-icon { flex: 0 0 24px; font-size: 1.15rem; text-align: center; }
 .ev-main { flex: 1; min-width: 0; }
@@ -724,6 +764,21 @@ input[type="date"] { color-scheme: dark; }
 .more-arrow { color: var(--text-mute); }
 .more-arrow svg { width: 20px; height: 20px; }
 
+/* Seletor de tema */
+.theme-switch {
+  display: flex; gap: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px;
+}
+.theme-opt {
+  flex: 1; min-height: 44px; padding: 0 8px;
+  border-radius: 9px;
+  color: var(--text-soft); font-size: 0.9rem; font-weight: 600;
+}
+.theme-opt[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+
 /* Título da tarefa no detalhe do projeto é tocável (abre edição) */
 .pd-task-title { cursor: pointer; }
 
@@ -812,7 +867,7 @@ input[type="date"] { color-scheme: dark; }
   font-size: 0.8rem; font-weight: 600;
   padding: 4px 10px; border-radius: 999px;
 }
-.tag-chip.sel { background: var(--accent); color: #14202b; border-color: var(--accent); }
+.tag-chip.sel { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .tag-chip:active { transform: scale(0.96); }
 
 .note-card {
@@ -982,7 +1037,7 @@ input[type="date"] { color-scheme: dark; }
 .checklist-box {
   flex: 0 0 22px; width: 22px; height: 22px;
   border: 2px solid var(--text-mute); border-radius: 6px;
-  display: grid; place-items: center; color: #14202b;
+  display: grid; place-items: center; color: var(--on-done);
 }
 .checklist-box svg { width: 13px; height: 13px; stroke-width: 3; }
 .checklist-box.checked { background: var(--done); border-color: var(--done); }

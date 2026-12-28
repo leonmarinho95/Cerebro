@@ -4,6 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
   <meta name="theme-color" content="#0f141b" />
+  <!-- Aplica o tema antes de desenhar a tela (mesma regra de js/lib/theme.js) -->
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("cerebro-tema"); } catch (e) {}
+      if (t !== "light" && t !== "dark") {
+        t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+      }
+      document.documentElement.dataset.theme = t;
+      if (t === "light") document.querySelector('meta[name="theme-color"]').content = "#f4f6f9";
+    })();
+  </script>
   <title>Cérebro</title>
 
   <link rel="manifest" href="./manifest.json" />

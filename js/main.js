@@ -12,6 +12,7 @@
 import { onAuth, signIn, signOutUser, ensureUserDoc, completeRedirectSignIn } from "./auth.js";
 import { registerRoute, setContext, startRouter, navigate } from "./router.js";
 import { icons } from "./lib/icons.js";
+import { initTheme } from "./lib/theme.js";
 import { formatHeaderDate } from "./lib/dates.js";
 import { renderRoutines } from "./modules/routines.js";
 import { renderTasks } from "./modules/tasks.js";
@@ -25,6 +26,8 @@ import { renderEvents } from "./modules/events.js";
 import { openSearch } from "./modules/search.js";
 
 const appEl = document.getElementById("app");
+
+initTheme();
 
 // Registra o service worker (PWA offline). Falha silenciosa em dev/file://.
 if ("serviceWorker" in navigator) {

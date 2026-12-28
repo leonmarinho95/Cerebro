@@ -4,6 +4,9 @@
 
 import { navigate } from "../router.js";
 import { icons } from "../lib/icons.js";
+import { getThemeChoice, setThemeChoice } from "../lib/theme.js";
+
+const THEMES = [["light", "Claro"], ["dark", "Escuro"], ["auto", "Automático"]];
 
 export function renderMore(container, ctx) {
   container.innerHTML = `
@@ -44,7 +47,22 @@ export function renderMore(container, ctx) {
         <span class="more-arrow">${icons.chevron}</span>
       </button>
     </div>
+
+    <div class="section-title" id="theme-label">Aparência</div>
+    <div class="theme-switch" role="group" aria-labelledby="theme-label">
+      ${THEMES.map(([value, label]) => `<button class="theme-opt" data-theme-choice="${value}">${label}</button>`).join("")}
+    </div>
   `;
+
+  const themeBtns = container.querySelectorAll("[data-theme-choice]");
+  const markTheme = () => themeBtns.forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.themeChoice === getThemeChoice()));
+  });
+  themeBtns.forEach((btn) => btn.addEventListener("click", () => {
+    setThemeChoice(btn.dataset.themeChoice);
+    markTheme();
+  }));
+  markTheme();
 
   container.querySelectorAll(".more-item[data-go]").forEach((btn) => {
     const go = btn.dataset.go;
