@@ -8,9 +8,10 @@ import {
 } from "./projects-data.js";
 import { projectProgress, compareProjects, nextAction, staleDays } from "./projects-logic.js";
 import {
-  watchTasks, watchProjectTasks, createTask, setTaskDone,
-  updateTask, deleteTask, swapTaskOrder,
+  watchTasks, watchProjectTasks, createTask,
+  swapTaskOrder,
 } from "./tasks-data.js";
+import { openTaskForm, toggleTask } from "./tasks.js";
 import { taskDateState, taskDateLabel } from "./tasks-logic.js";
 import { watchProjectRoutines, archiveRoutinesByProject } from "./routines-data.js";
 import { routineStatus, statusLabel, frequencyLabel } from "./routines-logic.js";
@@ -264,10 +265,10 @@ function openProjectDetail(uid, project) {
       // Concluir/reabrir pelo check
       row.querySelector(".task-check").addEventListener("click", (e) => {
         e.stopPropagation();
-        setTaskDone(uid, t.id, t.status !== "done", t.title).catch(() => toast("Erro"));
+        toggleTask(uid, t);
       });
       // Editar tocando no título
-      row.querySelector(".pd-task-title").addEventListener("click", () => openTaskEditForm(uid, t));
+      row.querySelector(".pd-task-title").addEventListener("click", () => openTaskForm(uid, t));
       // Subir / descer (reordenar) — troca a posição com o vizinho.
       // Passamos os valores de order EFETIVOS (com fallback), nunca undefined.
       const up = row.querySelector(".pd-up");
@@ -315,59 +316,6 @@ function pdTaskRow(t, index, total) {
       ${!done && t.dueDate ? `<span class="task-badge state-${state}">${taskDateLabel(t, relativeDayLabel, shortDate)}</span>` : ""}
       ${reorder}
     </div>`;
-}
-
-// Editor de tarefa dentro do contexto do projeto (título, data, adiar, excluir).
-function openTaskEditForm(uid, task) {
-  const due = task.dueDate || "";
-  const { close } = openModal(`
-    <h2 class="modal-title">Editar tarefa</h2>
-    <label class="field">
-      <span class="field-label">Título</span>
-      <input id="et-title" type="text" value="${escapeHtml(task.title)}" />
-    </label>
-    <label class="field">
-      <span class="field-label">Vencimento (opcional)</span>
-      <input id="et-due" type="date" value="${due}" />
-      <div class="chip-row" style="margin-top:8px">
-        <button type="button" class="chip" id="et-today">Hoje</button>
-        <button type="button" class="chip" id="et-tomorrow">Amanhã</button>
-        <button type="button" class="chip" id="et-clear">Sem data</button>
-      </div>
-    </label>
-    <div class="modal-actions">
-      <button class="btn-ghost" id="et-delete">Excluir</button>
-      <div style="display:flex;gap:8px">
-        <button class="btn-ghost" id="et-cancel">Cancelar</button>
-        <button class="btn-primary" id="et-save">Salvar</button>
-      </div>
-    </div>
-  `);
-
-  const titleEl = document.getElementById("et-title");
-  const dueEl = document.getElementById("et-due");
-  document.getElementById("et-today").addEventListener("click", () => { dueEl.value = todayKey(); });
-  document.getElementById("et-tomorrow").addEventListener("click", () => {
-    const d = new Date(); d.setDate(d.getDate() + 1);
-    dueEl.value = d.toISOString().slice(0, 10);
-  });
-  document.getElementById("et-clear").addEventListener("click", () => { dueEl.value = ""; });
-  document.getElementById("et-cancel").addEventListener("click", close);
-  document.getElementById("et-save").addEventListener("click", async () => {
-    const title = titleEl.value.trim();
-    if (!title) { titleEl.focus(); toast("Dê um título à tarefa"); return; }
-    try {
-      await updateTask(uid, task.id, { title, dueDate: dueEl.value || null });
-      toast("Tarefa atualizada");
-      close();
-    } catch (err) { console.error(err); toast("Erro ao salvar"); }
-  });
-  document.getElementById("et-delete").addEventListener("click", async () => {
-    const ok = await confirmModal(`Excluir “${escapeHtml(task.title)}”?`, { okLabel: "Excluir", danger: true });
-    if (!ok) return;
-    try { await deleteTask(uid, task.id); toast("Tarefa excluída"); close(); }
-    catch (err) { console.error(err); toast("Erro ao excluir"); }
-  });
 }
 
 // Formulário enxuto para adicionar tarefa já vinculada ao projeto.

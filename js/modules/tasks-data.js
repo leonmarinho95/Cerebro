@@ -10,13 +10,14 @@
 
 import {
   addDoc, updateDoc, deleteDoc, query, where, onSnapshot, serverTimestamp,
-  writeBatch, Timestamp, increment,
+  writeBatch, Timestamp, increment, getDoc,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 import { db } from "../firebase.js";
 import { userCol, userDoc, normalizeSearch } from "../lib/util.js";
 import { todayKey, fromDayKey } from "../lib/dates.js";
 import { logDone, unlog, logMove, doneTaskLogId } from "./log-data.js";
+import { nextRepeatDate } from "./deadlines-logic.js";
 
 // Observa todas as tarefas não-arquivadas em tempo real.
 // Traz abertas e concluídas (a UI separa); exclui apenas arquivadas.
@@ -39,14 +40,20 @@ export function watchProjectTasks(uid, projectId, callback) {
   });
 }
 
-// Cria uma tarefa. dueDate opcional ('YYYY-MM-DD' ou null).
-// projectId opcional (usado a partir da fatia de Projetos).
-export function createTask(uid, { title, dueDate = null, dueKind = "target", projectId = null, tags = [], checklist = [], durationMin = null }) {
-  return addDoc(userCol(uid, "tasks"), {
+// Documento completo de uma tarefa nova. dueDate opcional ('YYYY-MM-DD' ou
+// null); projectId opcional.
+export function newTaskDoc({
+  title, dueDate = null, dueKind = "target", projectId = null, tags = [], checklist = [],
+  durationMin = null, leadDays = null, repeat = "none", repeatFrom = null, order = Date.now(),
+}) {
+  return {
     title: title.trim(),
     description: "",
     dueDate,
     dueKind,              // 'target' (meta, padrão) | 'deadline' (prazo)
+    leadDays,             // só prazo: avisar quantos dias antes (null = padrão)
+    repeat,               // só prazo: 'none' | 'month' | 'year'
+    repeatFrom,           // data de referência da repetição
     dueTime: null,        // reservado (lembretes, Fase 3)
     durationMin,          // estimativa em minutos (10 | 30 | 60) ou null
     snoozeCount: 0,       // quantas vezes foi adiada
@@ -59,12 +66,16 @@ export function createTask(uid, { title, dueDate = null, dueKind = "target", pro
     links: [],            // reservado (Fase 3)
     // order: posição manual dentro de um projeto. Inicia com o tempo atual
     // (ms), o que preserva a ordem de criação até o usuário reordenar.
-    order: Date.now(),
+    order,
     searchText: normalizeSearch(title, ...tags),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
     completedAt: null,
-  });
+  };
+}
+
+export function createTask(uid, data) {
+  return addDoc(userCol(uid, "tasks"), newTaskDoc(data));
 }
 
 export function updateTask(uid, id, patch) {
@@ -75,33 +86,59 @@ export function updateTask(uid, id, patch) {
   return updateDoc(userDoc(uid, "tasks", id), data);
 }
 
-// Conclui / reabre uma tarefa. O registro (log) acompanha no mesmo batch.
-export function setTaskDone(uid, id, done, title = "") {
+// Conclui uma tarefa. O registro (log) acompanha no mesmo batch e, se o prazo
+// repete, a próxima ocorrência nasce junto. Devolve { next, saved }: next é a
+// data da próxima (ou null), disponível na hora; saved, a promessa da gravação.
+function complete(uid, task, completedAt, day) {
+  const next = nextRepeatDate(task);
+  const nextId = next ? `${task.id.split("__")[0]}__${next}` : null;
   const batch = writeBatch(db);
-  batch.update(userDoc(uid, "tasks", id), {
-    status: done ? "done" : "open",
-    completedAt: done ? serverTimestamp() : null,
-    updatedAt: serverTimestamp(),
+  batch.update(userDoc(uid, "tasks", task.id), {
+    status: "done", completedAt, nextTaskId: nextId, updatedAt: serverTimestamp(),
   });
-  if (done) logDone(batch, uid, doneTaskLogId(id), { kind: "task", refId: id, title, day: todayKey() });
-  else unlog(batch, uid, doneTaskLogId(id));
-  return batch.commit();
+  logDone(batch, uid, doneTaskLogId(task.id), { kind: "task", refId: task.id, title: task.title, day });
+  if (next) {
+    batch.set(userDoc(uid, "tasks", nextId), newTaskDoc({
+      title: task.title, dueDate: next, dueKind: "deadline", projectId: task.projectId || null,
+      tags: task.tags || [], durationMin: task.durationMin || null,
+      checklist: (task.checklist || []).map((c) => ({ text: c.text, done: false })),
+      leadDays: task.leadDays ?? null, repeat: task.repeat, repeatFrom: task.repeatFrom || task.dueDate,
+    }));
+  }
+  return { next, saved: batch.commit() };
 }
 
-// Conclui uma tarefa registrando a conclusão numa data específica (dayKey).
-// Útil quando o usuário esqueceu de marcar no dia certo. completedAt recebe
-// meio-dia daquela data (evita ambiguidade de fuso perto da meia-noite).
-export function setTaskDoneOnDate(uid, id, dayKey, title = "") {
+export function completeTask(uid, task) {
+  return complete(uid, task, serverTimestamp(), todayKey());
+}
+
+// Conclui registrando a conclusão numa data específica (dayKey), para quando
+// o usuário esqueceu de marcar no dia certo. completedAt recebe meio-dia
+// daquela data (evita ambiguidade de fuso perto da meia-noite).
+export function completeTaskOn(uid, task, dayKey) {
   const d = fromDayKey(dayKey);
   d.setHours(12, 0, 0, 0);
+  return complete(uid, task, Timestamp.fromDate(d), dayKey);
+}
+
+// Reabre. A próxima ocorrência criada ao concluir é desfeita se ainda não foi
+// mexida; se já foi, ela fica, e a reaberta deixa de repetir (não duplica).
+export async function reopenTask(uid, task) {
+  const patch = { status: "open", completedAt: null, nextTaskId: null, updatedAt: serverTimestamp() };
   const batch = writeBatch(db);
-  batch.update(userDoc(uid, "tasks", id), {
-    status: "done",
-    completedAt: Timestamp.fromDate(d),
-    updatedAt: serverTimestamp(),
-  });
-  logDone(batch, uid, doneTaskLogId(id), { kind: "task", refId: id, title, day: dayKey });
-  return batch.commit();
+  if (task.nextTaskId) {
+    const ref = userDoc(uid, "tasks", task.nextTaskId);
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const n = snap.data();
+      const untouched = n.status === "open" && (n.createdAt?.toMillis() ?? 0) === (n.updatedAt?.toMillis() ?? 0);
+      if (untouched) batch.delete(ref);
+      else patch.repeat = "none";
+    }
+  }
+  batch.update(userDoc(uid, "tasks", task.id), patch);
+  unlog(batch, uid, doneTaskLogId(task.id));
+  await batch.commit();
 }
 
 // Atualiza a lista interna (checklist) de uma tarefa.

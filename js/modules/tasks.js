@@ -3,12 +3,15 @@
 // Concluídas) em tempo real, com concluir inline, adiar e criar/editar.
 
 import {
-  watchTasks, createTask, updateTask, setTaskDone,
-  archiveTask, deleteTask, archiveTasksBatch, setTaskDoneOnDate, updateChecklist,
+  watchTasks, createTask, updateTask, completeTask, reopenTask,
+  archiveTask, deleteTask, archiveTasksBatch, completeTaskOn, updateChecklist,
 } from "./tasks-data.js";
 import { watchProjects } from "./projects-data.js";
 import { groupTasks, taskDateState, taskDateLabel, isDeadline } from "./tasks-logic.js";
 import { openSnooze } from "./snooze.js";
+import { renderRadar, chipField, wireChips } from "./deadlines.js";
+import { DEADLINE_LEADS, REPEATS, DEFAULT_DEADLINE_LEAD, dateLabel, warnDate } from "./deadlines-logic.js";
+import { googleCalendarUrl } from "./events-logic.js";
 import { splitProjectTasks } from "./projects-logic.js";
 import { openModal, toast, confirmModal } from "../lib/ui.js";
 import { escapeHtml, parseTags } from "../lib/util.js";
@@ -26,6 +29,21 @@ const SECTIONS = [
 // Estimativas de duração oferecidas (minutos).
 export const DURATIONS = [10, 30, 60];
 
+// Modo da tela na sessão: 'list' | 'radar' (só as tarefas com prazo).
+let mode = "list";
+export function setTasksMode(m) { mode = m; }
+
+// Conclui e avisa. Usada por todas as telas, para o aviso ser o mesmo.
+export function finishTask(uid, task, dayKey = null) {
+  const { next, saved } = dayKey ? completeTaskOn(uid, task, dayKey) : completeTask(uid, task);
+  saved.catch((err) => { console.error(err); toast("Não foi possível concluir"); });
+  toast(next ? `Concluída ✓ Próxima: ${dateLabel(next)}` : "Concluída ✓");
+}
+export function toggleTask(uid, task) {
+  if (task.status !== "done") { finishTask(uid, task); return; }
+  reopenTask(uid, task).catch((err) => { console.error(err); toast("Não foi possível reabrir"); });
+}
+
 // Preferência de sessão: mostrar ou ocultar as tarefas concluídas.
 let showDone = false;
 // Preferência de sessão: mostrar todas as tarefas de projetos (por padrão,
@@ -39,6 +57,10 @@ export function renderTasks(container, ctx) {
       <p class="list-sub" id="tasks-sub">Carregando…</p>
       <button class="btn-add" id="add-task">${icons.plus}<span>Nova tarefa</span></button>
     </div>
+    <div class="theme-switch" id="tasks-mode" role="group" aria-label="Modo de ver" style="margin-bottom:6px">
+      <button class="theme-opt" data-mode="list">Lista</button>
+      <button class="theme-opt" data-mode="radar">Radar de prazos</button>
+    </div>
     <div id="tasks-list"></div>
   `;
 
@@ -47,11 +69,20 @@ export function renderTasks(container, ctx) {
   const listEl = document.getElementById("tasks-list");
   const subEl = document.getElementById("tasks-sub");
 
+  const modeBtns = container.querySelectorAll("[data-mode]");
+
   // Estado: tarefas + mapa de projetos (para o selo de projeto nas linhas).
   const state = { tasks: null, projectMap: {} };
 
   function paint() {
+    modeBtns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
     if (state.tasks === null) return;
+    if (mode === "radar") {
+      renderRadar(listEl, subEl, state.tasks, {
+        done: (t) => finishTask(uid, t), edit: (t) => openTaskForm(uid, t),
+      });
+      return;
+    }
     const today = todayKey();
     const activeIds = new Set(
       Object.entries(state.projectMap).filter(([, p]) => p.status === "active").map(([id]) => id)
@@ -64,6 +95,9 @@ export function renderTasks(container, ctx) {
     groups.repaint = paint;
     renderList(listEl, subEl, uid, groups, state.projectMap);
   }
+
+  modeBtns.forEach((b) => b.addEventListener("click", () => { mode = b.dataset.mode; paint(); }));
+  paint();
 
   const unsubT = watchTasks(uid, (tasks) => { state.tasks = tasks; paint(); });
   const unsubP = watchProjects(uid, (projects) => {
@@ -180,7 +214,7 @@ function renderList(listEl, subEl, uid, groups, projectMap = {}) {
     if (!task) return;
     row.querySelector(".task-check").addEventListener("click", (e) => {
       e.stopPropagation();
-      setTaskDone(uid, id, task.status !== "done", task.title).catch(() => toast("Erro"));
+      toggleTask(uid, task);
     });
     row.querySelector(".task-main").addEventListener("click", () => openTaskForm(uid, task));
     const snooze = row.querySelector(".task-snooze");
@@ -219,6 +253,7 @@ function taskRow(t, projectMap = {}, nextIds = null) {
   if (!done && t.dueDate) {
     meta.push(`<span class="task-badge state-${state}">${taskDateLabel(t, relativeDayLabel, shortDate)}</span>`);
   }
+  if (!done && t.dueDate && (t.repeat === "month" || t.repeat === "year")) meta.push(`<span class="task-dur">${t.repeat === "year" ? "todo ano" : "todo mês"}</span>`);
   if (!done && t.durationMin) meta.push(`<span class="task-dur">${t.durationMin} min</span>`);
   // Selo do projeto (cor + nome) quando a tarefa pertence a um projeto.
   const proj = t.projectId ? projectMap[t.projectId] : null;
@@ -277,6 +312,8 @@ export function openTaskForm(uid, task = null) {
   const due = task?.dueDate || "";
   let dueKind = task?.dueKind === "deadline" ? "deadline" : "target";
   let durationMin = task?.durationMin || null;
+  let lead = task?.leadDays ?? DEFAULT_DEADLINE_LEAD;
+  let repeat = task?.repeat || "none";
   const tagsStr = (task?.tags || []).join(", ");
   // Cópia local do checklist, editada no formulário e salva junto.
   let checklist = (task?.checklist || []).map((it) => ({ text: it.text, done: !!it.done }));
@@ -304,6 +341,15 @@ export function openTaskForm(uid, task = null) {
         <button type="button" class="chip ${dueKind === "deadline" ? "sel" : ""}" data-k="deadline">Prazo</button>
       </div>
       <p class="freq-preview" id="t-kind-hint"></p>
+    </div>
+    <div id="t-deadline-field">
+      ${chipField("t-lead", "Começar a avisar", DEADLINE_LEADS, lead)}
+      ${chipField("t-repeat", "Repete", REPEATS, repeat)}
+      ${editing ? `
+      <div class="field dl-gcal">
+        <a class="link-btn" id="t-gwarn" target="_blank" rel="noopener">${icons.hoje} Pôr o aviso no Google Agenda</a>
+        <a class="link-btn" id="t-gdue" target="_blank" rel="noopener">${icons.hoje} Pôr o vencimento no Google Agenda</a>
+      </div>` : ""}
     </div>
     <div class="field">
       <span class="field-label">Quanto tempo leva (opcional)</span>
@@ -355,10 +401,13 @@ export function openTaskForm(uid, task = null) {
   const kindHint = overlay.querySelector("#t-kind-hint");
   const syncKind = () => {
     kindField.style.display = dueEl.value ? "block" : "none";
+    overlay.querySelector("#t-deadline-field").style.display = dueEl.value && dueKind === "deadline" ? "" : "none";
     kindHint.textContent = dueKind === "deadline"
       ? "Compromisso real: se passar, fica vermelho em “Prazos vencidos”."
       : "Data que você escolheu: se passar, só fica pendente, sem cobrança.";
   };
+  wireChips(overlay.querySelector("#t-lead"), (v) => { lead = +v; });
+  wireChips(overlay.querySelector("#t-repeat"), (v) => { repeat = v; });
   overlay.querySelector("#t-kind").addEventListener("click", (e) => {
     const b = e.target.closest(".chip");
     if (!b) return;
@@ -368,6 +417,16 @@ export function openTaskForm(uid, task = null) {
   });
   dueEl.addEventListener("change", syncKind);
   syncKind();
+
+  // Google Agenda: o link é montado no toque, com o que está no formulário.
+  const gcal = (sel, build) => {
+    const a = overlay.querySelector(sel);
+    if (!a) return;
+    a.href = "https://calendar.google.com/";
+    a.addEventListener("click", () => { a.href = googleCalendarUrl({ kind: "once", ...build(titleEl.value.trim(), dueEl.value) }); });
+  };
+  gcal("#t-gwarn", (t, date) => ({ title: `Preparar: ${t}`, date: warnDate(date, lead), notes: `Vence em ${dateLabel(date)}.` }));
+  gcal("#t-gdue", (t, date) => ({ title: `Vence: ${t}`, date }));
 
   // Duração: tocar de novo na mesma opção limpa.
   overlay.querySelector("#t-dur").addEventListener("click", (e) => {
@@ -436,32 +495,36 @@ export function openTaskForm(uid, task = null) {
       const showing = otherRow.style.display !== "none";
       otherRow.style.display = showing ? "none" : "flex";
     });
-    overlay.querySelector("#t-done-confirm").addEventListener("click", async () => {
+    overlay.querySelector("#t-done-confirm").addEventListener("click", () => {
       const day = overlay.querySelector("#t-done-date").value;
       if (!day) { toast("Escolha uma data"); return; }
-      try {
-        // Salva primeiro o checklist/edições pendentes, depois conclui na data.
-        await setTaskDoneOnDate(uid, task.id, day, task.title);
-        toast("Concluída em " + day.split("-").reverse().join("/"));
-        close();
-      } catch (err) { console.error(err); toast("Erro ao concluir"); }
+      finishTask(uid, task, day);
+      close();
     });
   }
 
   overlay.querySelector("#t-cancel").addEventListener("click", close);
-  overlay.querySelector("#t-save").addEventListener("click", async () => {
+  overlay.querySelector("#t-save").addEventListener("click", () => {
     const title = titleEl.value.trim();
     if (!title) { titleEl.focus(); toast("Dê um título à tarefa"); return; }
     const dueDate = dueEl.value || null;
     const tags = parseTags(overlay.querySelector("#t-tags").value);
     // Remove itens de checklist vazios antes de salvar.
     const cleanChecklist = checklist.filter((it) => it.text.trim()).map((it) => ({ text: it.text.trim(), done: it.done }));
-    try {
-      const kind = dueDate ? dueKind : "target";
-      if (editing) { await updateTask(uid, task.id, { title, dueDate, dueKind: kind, durationMin, tags, checklist: cleanChecklist }); toast("Tarefa atualizada"); }
-      else { await createTask(uid, { title, dueDate, dueKind: kind, durationMin, tags, checklist: cleanChecklist }); toast("Tarefa criada"); }
-      close();
-    } catch (err) { console.error(err); toast("Erro ao salvar"); }
+    const isDl = !!dueDate && dueKind === "deadline";
+    const rep = isDl ? repeat : "none";
+    // A referência da repetição só muda se a data (ou a repetição) mudar.
+    const keepFrom = editing && task.repeatFrom && dueDate === task.dueDate && rep === (task.repeat || "none");
+    const data = {
+      title, dueDate, dueKind: isDl ? "deadline" : "target", durationMin, tags, checklist: cleanChecklist,
+      leadDays: isDl ? lead : null, repeat: rep,
+      repeatFrom: rep === "none" ? null : keepFrom ? task.repeatFrom : dueDate,
+    };
+    // Não espera o servidor: sem internet a gravação fica na fila do aparelho.
+    (editing ? updateTask(uid, task.id, data) : createTask(uid, data))
+      .catch((err) => { console.error(err); toast("Erro ao salvar"); });
+    toast(editing ? "Tarefa atualizada" : "Tarefa criada");
+    close();
   });
 
   if (editing) {

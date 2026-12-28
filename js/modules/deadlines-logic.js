@@ -1,37 +1,33 @@
 // modules/deadlines-logic.js
-// Lógica pura dos Prazos (sem Firestore, sem DOM).
+// Lógica pura dos prazos (sem Firestore, sem DOM).
 //
-// Um Prazo é algo que VENCE e cobra: passaporte, seguro, exame, garantia.
-// Diferente de uma Data (que some quando passa), o prazo continua visível,
-// vencido, até ser resolvido.
-//   date      dia do vencimento ('YYYY-MM-DD')
-//   leadDays  quantos dias antes ele entra em "Preparar"
-//   repeat    'none' | 'month' | 'year' (ao resolver, já calcula o próximo)
-//
-// A tela reúne também as TAREFAS marcadas como prazo (dueKind 'deadline'),
-// que já existiam: assim nenhum vencimento fica de fora do radar.
+// Prazo NÃO é um tipo à parte: é uma tarefa com dueKind 'deadline'. Ela pode
+// ter dois atributos a mais:
+//   leadDays    quantos dias antes começa a aparecer em Hoje e em "Preparar"
+//   repeat      'none' | 'month' | 'year': ao concluir, nasce a próxima
+//   repeatFrom  data de referência da repetição (adiar não a altera)
 
 import { todayKey, diffDays, addDays, addMonths, shortDate, fromDayKey } from "../lib/dates.js";
 
 export const NOW_WINDOW = 7;      // até 7 dias (ou vencido): "Resolver agora"
 export const RADAR_DAYS = 180;    // alcance do radar
-export const DEFAULT_DEADLINE_LEAD = 30;
+export const DEFAULT_DEADLINE_LEAD = 7;
 export const DEADLINE_LEADS = [
   [7, "7 dias antes"], [30, "30 dias antes"], [90, "3 meses antes"], [180, "6 meses antes"],
 ];
 export const REPEATS = [["none", "Não repete"], ["month", "Todo mês"], ["year", "Todo ano"]];
 
-// Junta prazos e tarefas com prazo em uma lista só, por proximidade.
-export function deadlineItems(deadlines, tasks = [], today = todayKey()) {
-  const a = deadlines.filter((d) => d.active !== false && d.date).map((d) => ({
-    kind: "deadline", id: d.id, title: d.title, step: d.step || "", date: d.date,
-    leadDays: Number.isFinite(d.leadDays) ? d.leadDays : DEFAULT_DEADLINE_LEAD, src: d,
-  }));
-  const b = tasks
+export const leadOfTask = (t) => (Number.isFinite(t.leadDays) ? t.leadDays : DEFAULT_DEADLINE_LEAD);
+
+// Tarefas abertas com prazo, por proximidade. step = primeiro subitem aberto.
+export function deadlineItems(tasks, today = todayKey()) {
+  return tasks
     .filter((t) => t.status === "open" && t.dueKind === "deadline" && t.dueDate)
-    .map((t) => ({ kind: "task", id: t.id, title: t.title, step: "", date: t.dueDate, leadDays: DEFAULT_DEADLINE_LEAD, src: t }));
-  return [...a, ...b]
-    .map((i) => ({ ...i, days: diffDays(today, i.date) }))
+    .map((t) => ({
+      id: t.id, title: t.title, date: t.dueDate, leadDays: leadOfTask(t),
+      step: (t.checklist || []).find((c) => !c.done)?.text || "",
+      days: diffDays(today, t.dueDate), task: t,
+    }))
     .sort((x, y) => x.days - y.days || x.title.localeCompare(y.title, "pt-BR"));
 }
 
@@ -67,23 +63,26 @@ export function dateLabel(date, today = todayKey()) {
   return shortDate(date) + (y !== fromDayKey(today).getFullYear() ? ` ${y}` : "");
 }
 
-// Próximo vencimento ao resolver. Conta a partir do vencimento atual e pula
-// os que já passaram (resolver com atraso não cria outro prazo vencido).
-export function nextDeadlineDate(date, repeat, today = todayKey()) {
-  if (repeat !== "month" && repeat !== "year") return null;
-  const step = repeat === "year" ? 12 : 1;
-  for (let k = 1; k <= 1200; k++) {
-    // Direto da data original, para pular meses sem encolher o dia.
-    const next = addMonths(date, step * k);
-    if (next > today) return next;
-  }
-  return null;
-}
-
 // Dia em que o aviso começa (nunca antes de hoje).
 export function warnDate(date, leadDays, today = todayKey()) {
   const d = addDays(date, -leadDays);
   return d < today ? today : d;
+}
+
+// Data da próxima ocorrência ao concluir, ou null se a tarefa não repete.
+// Conta sempre a partir de repeatFrom, então adiar não desloca a série e o
+// dia 31 não encolhe. Pula o que já passou.
+export function nextRepeatDate(task, today = todayKey()) {
+  const { repeat, dueDate, dueKind } = task;
+  if (!dueDate || dueKind !== "deadline" || (repeat !== "month" && repeat !== "year")) return null;
+  const from = task.repeatFrom || dueDate;
+  const after = dueDate > today ? dueDate : today;
+  const step = repeat === "year" ? 12 : 1;
+  for (let k = 1; k <= 1200; k++) {
+    const next = addMonths(from, step * k);
+    if (next > after) return next;
+  }
+  return null;
 }
 
 // ---- Radar ----
@@ -105,7 +104,7 @@ export function radarPoints(items, radius, minGap = 40) {
   const out = [];
   for (const i of items.filter((x) => x.days <= RADAR_DAYS)) {
     let h = 0;
-    for (const c of i.kind + i.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    for (const c of i.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     const r = radarDistance(i.days) * radius;
     let best = null;
     for (let k = 0; k < 36; k++) {

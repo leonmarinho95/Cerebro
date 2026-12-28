@@ -8,7 +8,6 @@
 import { createTask } from "./tasks-data.js";
 import { createNote } from "./notes-data.js";
 import { createEvent } from "./events-data.js";
-import { createDeadline } from "./deadlines-data.js";
 import { DEADLINE_LEADS, REPEATS, DEFAULT_DEADLINE_LEAD } from "./deadlines-logic.js";
 import { chipField, wireChips } from "./deadlines.js";
 import { DURATIONS } from "./tasks.js";
@@ -21,7 +20,6 @@ export function openCapture(uid, { onSaved } = {}) {
 
     <div class="chip-row" id="cap-type" style="margin-bottom:12px">
       <button type="button" class="chip sel" data-type="task">Tarefa</button>
-      <button type="button" class="chip" data-type="deadline">Prazo</button>
       <button type="button" class="chip" data-type="note">Nota</button>
       <button type="button" class="chip" data-type="event">Data</button>
     </div>
@@ -39,18 +37,18 @@ export function openCapture(uid, { onSaved } = {}) {
       <label><span class="field-label">Hora (opcional)</span><input id="cap-time" type="time" /></label>
     </div>
 
-    <div id="cap-deadline-field" style="display:none">
-      <label class="field"><span class="field-label">Vence em</span><input id="cap-dl-date" type="date" /></label>
-      ${chipField("cap-lead", "Começar a avisar", DEADLINE_LEADS, DEFAULT_DEADLINE_LEAD)}
-      ${chipField("cap-repeat", "Repete", REPEATS, "none")}
-    </div>
-
     <div class="field" id="cap-when-field">
       <span class="field-label">Vencimento</span>
       <div class="chip-row" id="cap-when">
         <button type="button" class="chip sel" data-when="none">Sem data</button>
         <button type="button" class="chip" data-when="today">Hoje</button>
         <button type="button" class="chip" data-when="tomorrow">Amanhã</button>
+        <button type="button" class="chip" data-when="deadline">Prazo…</button>
+      </div>
+      <div id="cap-deadline-field" style="display:none;margin-top:14px">
+        <label class="field"><span class="field-label">Vence em</span><input id="cap-dl-date" type="date" /></label>
+        ${chipField("cap-lead", "Começar a avisar", DEADLINE_LEADS, DEFAULT_DEADLINE_LEAD)}
+        ${chipField("cap-repeat", "Repete", REPEATS, "none")}
       </div>
       <span class="field-label" style="margin-top:14px">Quanto tempo leva (opcional)</span>
       <div class="chip-row" id="cap-dur">
@@ -98,13 +96,11 @@ export function openCapture(uid, { onSaved } = {}) {
     overlay.querySelectorAll("#cap-type .chip").forEach((c) => c.classList.toggle("sel", c === b));
     const isNote = type === "note";
     const isEvent = type === "event";
-    const isDeadline = type === "deadline";
-    deadlineField.style.display = isDeadline ? "" : "none";
     whenField.style.display = type === "task" ? "" : "none";  // vencimento só p/ tarefa
     eventField.style.display = isEvent ? "" : "none";          // dia/hora só p/ data
     titleField.style.display = isNote ? "" : "none";           // título só p/ nota
-    textEl.placeholder = isNote ? "Escreva a nota..." : isDeadline ? "O que vence? Ex.: Passaporte" : isEvent ? "O que acontece? Ex.: Dentista" : "Escreva qualquer coisa...";
-    hintEl.textContent = isNote ? "Vira uma nota" : isDeadline ? "Fica até resolver" : isEvent ? "Vira um compromisso (aniversário: em Mais → Datas)" : "Vira uma tarefa";
+    textEl.placeholder = isNote ? "Escreva a nota..." : isEvent ? "O que acontece? Ex.: Dentista" : "Escreva qualquer coisa...";
+    hintEl.textContent = isNote ? "Vira uma nota" : isEvent ? "Vira um compromisso (aniversário: em Mais → Datas)" : "Vira uma tarefa";
     (isNote ? titleEl : textEl).focus();
   });
 
@@ -112,40 +108,44 @@ export function openCapture(uid, { onSaved } = {}) {
     const b = e.target.closest(".chip");
     if (!b) return;
     when = b.dataset.when;
+    deadlineField.style.display = when === "deadline" ? "" : "none";
     overlay.querySelectorAll("#cap-when .chip").forEach((c) => c.classList.toggle("sel", c === b));
   });
 
-  async function save() {
+  function save() {
     const text = textEl.value.trim();
     if (!text) { textEl.focus(); toast("Escreva algo para capturar"); return; }
-    try {
-      if (type === "note") {
-        await createNote(uid, { title: titleEl.value.trim(), body: text });
-        toast("Nota criada");
-      } else if (type === "event") {
-        const date = overlay.querySelector("#cap-date").value;
-        if (!date) { toast("Escolha o dia"); return; }
-        const time = overlay.querySelector("#cap-time").value || null;
-        await createEvent(uid, { kind: "once", title: text, date, time });
-        toast("Compromisso criado");
-      } else if (type === "deadline") {
-        const date = overlay.querySelector("#cap-dl-date").value;
-        if (!date) { toast("Escolha o dia do vencimento"); return; }
-        await createDeadline(uid, { title: text, date, leadDays: lead, repeat });
-        toast("Prazo criado");
-      } else {
-        let dueDate = null;
-        if (when === "today") dueDate = todayKey();
-        else if (when === "tomorrow") dueDate = addDays(todayKey(), 1);
-        await createTask(uid, { title: text, dueDate, durationMin });
-        toast("Tarefa criada");
+    let saving, done;
+    if (type === "note") {
+      saving = createNote(uid, { title: titleEl.value.trim(), body: text });
+      done = "Nota criada";
+    } else if (type === "event") {
+      const date = overlay.querySelector("#cap-date").value;
+      if (!date) { toast("Escolha o dia"); return; }
+      const time = overlay.querySelector("#cap-time").value || null;
+      saving = createEvent(uid, { kind: "once", title: text, date, time });
+      done = "Compromisso criado";
+    } else {
+      const task = { title: text, durationMin };
+      if (when === "today") task.dueDate = todayKey();
+      else if (when === "tomorrow") task.dueDate = addDays(todayKey(), 1);
+      else if (when === "deadline") {
+        const dueDate = overlay.querySelector("#cap-dl-date").value;
+        if (!dueDate) { toast("Escolha o dia do vencimento"); return; }
+        Object.assign(task, {
+          dueDate, dueKind: "deadline", leadDays: lead, repeat,
+          repeatFrom: repeat === "none" ? null : dueDate,
+        });
       }
-      close();
-      onSaved?.();
-    } catch (err) {
-      console.error(err);
-      toast("Erro ao salvar");
+      saving = createTask(uid, task);
+      done = "Tarefa criada";
     }
+    // Não espera o servidor: sem internet a gravação fica na fila do aparelho
+    // (antes a janela ficava aberta e um segundo toque duplicava o item).
+    saving.catch((err) => { console.error(err); toast("Erro ao salvar"); });
+    toast(done);
+    close();
+    onSaved?.();
   }
 
   overlay.querySelector("#cap-save").addEventListener("click", save);
