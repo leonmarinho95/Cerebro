@@ -22,6 +22,7 @@ import { watchProjects } from "./projects-data.js";
 import { watchEvents } from "./events-data.js";
 import { eventsToday, eventsSoon, yearsLabel } from "./events-logic.js";
 import { eventRow, openEventForm } from "./events.js";
+import { openReorganize, pendingRoutines } from "./routines.js";
 import { projectProgress, nextAction, staleDays } from "./projects-logic.js";
 import { escapeHtml } from "../lib/util.js";
 import { todayKey, relativeDayLabel, diffDays, addDays, fromDayKey, formatHeaderDate, shortDate } from "../lib/dates.js";
@@ -279,24 +280,9 @@ function wireActions(el, uid, state, today) {
     row.querySelector(".routine-main").addEventListener("click", () => navigate("/rotinas"));
   });
 
-  // Recomeçar a partir de hoje
-  el.querySelector("#dash-restart")?.addEventListener("click", async () => {
-    const pending = state.routines.filter((r) =>
-      r.lastDoneDate !== today && (r._status.state === "overdue" || r._status.state === "due"));
-    const plan = planRestart(pending, RESTART_PER_DAY, today);
-    if (!plan.length) return;
-    const last = plan[plan.length - 1].date;
-    const ok = await confirmModal(
-      `As ${plan.length} rotinas pendentes serão distribuídas a partir de hoje, ` +
-      `${RESTART_PER_DAY} por dia, até ${formatHeaderDate(fromDayKey(last))}. ` +
-      `As mais frequentes vêm primeiro. Nada é marcado como feito.`,
-      { okLabel: "Recomeçar" }
-    );
-    if (!ok) return;
-    try {
-      await rescheduleRoutines(uid, plan);
-      toast("Recomeçando do zero ✓");
-    } catch (err) { console.error(err); toast("Não foi possível reorganizar"); }
+  // Recomeçar a partir de hoje: mesma janela da aba Rotinas
+  el.querySelector("#dash-restart")?.addEventListener("click", () => {
+    openReorganize(uid, pendingRoutines(state.routines, today), today, RESTART_PER_DAY);
   });
 
   // Tarefas

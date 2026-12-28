@@ -6,14 +6,15 @@
 import {
   watchRoutines, createRoutine, updateRoutine, archiveRoutine,
   markRoutineDone, undoRoutineDone, loadEntries, hasEntryOn, postponeRoutine,
+  rescheduleRoutines,
 } from "./routines-data.js";
 import {
   routineStatus, dailyStreak, frequencyLabel, statusLabel, compareRoutines,
-  intervalDays,
+  intervalDays, planRestart,
 } from "./routines-logic.js";
 import { openModal, toast, confirmModal } from "../lib/ui.js";
 import { escapeHtml } from "../lib/util.js";
-import { todayKey, relativeDayLabel, addDays } from "../lib/dates.js";
+import { todayKey, relativeDayLabel, addDays, fromDayKey, formatHeaderDate } from "../lib/dates.js";
 import { icons } from "../lib/icons.js";
 import { listActiveProjects, watchProjects } from "./projects-data.js";
 
@@ -26,7 +27,10 @@ export function renderRoutines(container, ctx) {
   container.innerHTML = `
     <div class="list-head">
       <p class="list-sub" id="routines-sub">Carregando…</p>
-      <button class="btn-add" id="add-routine">${icons.plus}<span>Nova rotina</span></button>
+      <div class="list-head-actions">
+        <button class="btn-add btn-add-ghost" id="reorg-routines" style="display:none">Reorganizar</button>
+        <button class="btn-add" id="add-routine">${icons.plus}<span>Nova rotina</span></button>
+      </div>
     </div>
     <div id="routines-list"></div>
   `;
@@ -37,6 +41,11 @@ export function renderRoutines(container, ctx) {
 
   const listEl = document.getElementById("routines-list");
   const subEl = document.getElementById("routines-sub");
+  const reorgBtn = document.getElementById("reorg-routines");
+  reorgBtn.addEventListener("click", () => {
+    const today = todayKey();
+    openReorganize(uid, pendingRoutines(state.routines || [], today), today);
+  });
 
   // Estado: rotinas + mapa de projetos (para o selo de projeto na linha).
   const state = { routines: null, projectMap: {} };
@@ -47,6 +56,7 @@ export function renderRoutines(container, ctx) {
     routines.forEach((r) => { r._status = routineStatus(r.frequency, r.lastDoneDate, today, r.dueOverride); });
     routines.sort(compareRoutines);
     renderList(listEl, subEl, uid, routines, today, state.projectMap);
+    reorgBtn.style.display = pendingRoutines(routines, today).length >= 2 ? "" : "none";
   }
 
   const unsub = watchRoutines(uid, (routines) => { state.routines = routines; paint(); });
@@ -346,4 +356,68 @@ async function openRoutineDetail(uid, routine) {
   } catch (err) {
     console.error(err);
   }
+}
+
+// ---- Reorganizar pendentes ----
+// Pendentes = atrasadas ou vencendo hoje, ainda não feitas hoje.
+export function pendingRoutines(routines, today = todayKey()) {
+  return routines.filter((r) => r.lastDoneDate !== today &&
+    (r._status?.state === "overdue" || r._status?.state === "due"));
+}
+
+const PER_DAY_OPTIONS = [2, 3, 4, 5];
+
+// Modal com a escolha de quantas por dia e a prévia de cada dia.
+// Usado pelo botão da aba Rotinas e pelo cartão da tela Hoje.
+export function openReorganize(uid, pending, today = todayKey(), perDay = 3) {
+  if (!pending.length) { toast("Nada pendente"); return; }
+  const { close, overlay } = openModal(`
+    <h2 class="modal-title">Reorganizar pendentes</h2>
+    <p class="reorg-intro">${pending.length} rotinas distribuídas a partir de hoje.
+      As de intervalo mais longo vêm primeiro; as curtas, que voltam logo, ficam para depois.
+      Nada é marcado como feito.</p>
+    <div class="field">
+      <span class="field-label">Quantas por dia</span>
+      <div class="chip-row" id="reorg-n">
+        ${PER_DAY_OPTIONS.map((n) => `<button type="button" class="chip ${n === perDay ? "sel" : ""}" data-n="${n}">${n}</button>`).join("")}
+      </div>
+    </div>
+    <div class="reorg-preview" id="reorg-preview"></div>
+    <div class="modal-actions">
+      <span></span>
+      <div style="display:flex;gap:8px">
+        <button class="btn-ghost" id="reorg-cancel">Cancelar</button>
+        <button class="btn-primary" id="reorg-ok">Reorganizar</button>
+      </div>
+    </div>
+  `);
+  const byId = Object.fromEntries(pending.map((r) => [r.id, r]));
+  const previewEl = overlay.querySelector("#reorg-preview");
+  let plan = [];
+  function preview() {
+    plan = planRestart(pending, perDay, today);
+    const days = {};
+    plan.forEach(({ id, date }) => (days[date] ||= []).push(byId[id].name));
+    previewEl.innerHTML = Object.entries(days).map(([date, names]) => `
+      <div class="reorg-day">
+        <span class="reorg-date">${date === today ? "Hoje" : formatHeaderDate(fromDayKey(date))}</span>
+        <span class="reorg-names">${names.map(escapeHtml).join(" · ")}</span>
+      </div>`).join("");
+  }
+  preview();
+  overlay.querySelector("#reorg-n").addEventListener("click", (e) => {
+    const b = e.target.closest(".chip");
+    if (!b) return;
+    perDay = +b.dataset.n;
+    overlay.querySelectorAll("#reorg-n .chip").forEach((c) => c.classList.toggle("sel", c === b));
+    preview();
+  });
+  overlay.querySelector("#reorg-cancel").addEventListener("click", close);
+  overlay.querySelector("#reorg-ok").addEventListener("click", async () => {
+    try {
+      await rescheduleRoutines(uid, plan);
+      toast("Rotinas reorganizadas ✓");
+      close();
+    } catch (err) { console.error(err); toast("Não foi possível reorganizar"); }
+  });
 }

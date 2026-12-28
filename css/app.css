@@ -563,6 +563,19 @@ input[type="date"] { color-scheme: dark; }
 #e-gcal { margin-bottom: 4px; text-decoration: none; }
 #e-gcal svg { width: 16px; height: 16px; }
 
+/* Reorganizar pendentes */
+.list-head-actions { display: flex; gap: 8px; }
+.btn-add-ghost { background: none; }
+.reorg-intro { color: var(--text-soft); font-size: 0.9rem; line-height: 1.45; margin: 0 0 14px; }
+.reorg-preview {
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+  padding: 6px 12px; margin-bottom: 6px; max-height: 40vh; overflow-y: auto;
+}
+.reorg-day { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 0.86rem; }
+.reorg-day:last-child { border-bottom: none; }
+.reorg-date { flex: 0 0 82px; color: var(--due); font-weight: 600; }
+.reorg-names { color: var(--text-soft); }
+
 /* Bloco "Próximos dias" */
 .soon-card {
   background: var(--surface-1);

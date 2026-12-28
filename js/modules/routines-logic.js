@@ -113,13 +113,14 @@ export function intervalDays(frequency) {
   return { day: 1, week: 7, month: 30 }[frequency.unit] * n || n;
 }
 
-// "Recomeçar a partir de hoje": distribui as rotinas pendentes a partir de
-// hoje, no máximo perDay por dia. As mais frequentes vêm primeiro (um hábito
-// diário importa mais hoje do que uma rotina mensal). Não marca nada como
-// feito. Retorna [{ id, date }].
+// Reorganizar pendentes: distribui as rotinas a partir de hoje, no máximo
+// perDay por dia. As de intervalo MAIS LONGO vêm primeiro: uma rotina curta
+// feita logo volta em poucos dias e se acumula com as longas que ficaram
+// para depois; adiando as curtas, cada dia recebe menos retornos. Não marca
+// nada como feito. Retorna [{ id, date }].
 export function planRestart(routines, perDay = 3, today = todayKey()) {
   const sorted = [...routines].sort((a, b) =>
-    intervalDays(a.frequency) - intervalDays(b.frequency) ||
+    intervalDays(b.frequency) - intervalDays(a.frequency) ||
     (a.name || "").localeCompare(b.name || "", "pt-BR")
   );
   return sorted.map((r, i) => ({ id: r.id, date: addDays(today, Math.floor(i / perDay)) }));
