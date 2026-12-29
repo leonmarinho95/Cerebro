@@ -1,7 +1,8 @@
 // modules/dashboard.js
 // Tela "Hoje".
 //
-//   Céu        muda com a hora; cada coisa feita hoje acende uma luz.
+//   Céu        muda com a hora; cada coisa feita hoje acende uma luz. No
+//              horizonte, a frase do dia (toque: explicação e busca).
 //   Agora      UMA tarefa sugerida, com o motivo. As outras ficam recolhidas.
 //   Seu dia    compromissos e rotinas de hoje; um toque marca a rotina.
 //   Abaixo     prazos chegando, próximos dias e projetos.
@@ -28,17 +29,20 @@ import {
   nowQueue, reasonFor, nextTimed, freeLabel, toMinutes, skyAt, lightSpots, inkOn, MAX_LIGHTS,
 } from "./today-logic.js";
 import { escapeHtml } from "../lib/util.js";
-import { todayKey, relativeDayLabel, diffDays } from "../lib/dates.js";
+import { todayKey, relativeDayLabel, diffDays, addDays } from "../lib/dates.js";
 import { icons } from "../lib/icons.js";
 import { applyTheme } from "../lib/theme.js";
 import { toast } from "../lib/ui.js";
+import { openQuote, askImportOnOpen } from "./quotes.js";
+import { watchQuotes, markShown, watchReminder, remindQuotesAfter } from "./quotes-data.js";
+import { pickQuote, reminderText, REMIND_LATER } from "./quotes-logic.js";
 import { navigate } from "../router.js";
 
 const UPCOMING_WINDOW = 3;  // dias de antecipação em "Próximos dias"
 const RESTART_PER_DAY = 3;  // "Recomeçar": quantas rotinas por dia
 const DEADLINES_SHOWN = 4;
 const NIGHT_HOUR = 20;      // a partir daqui aparece "Uma linha sobre hoje"
-const SKY_H = 262;
+const SKY_H = 304;
 const TASK_LIGHT = "#f2c14e";
 const EVENT_COLOR = "#b9adf7";
 
@@ -49,11 +53,15 @@ export function renderDashboard(container, ctx) {
   const today = todayKey();
   document.body.classList.add("on-today");
   container.innerHTML = `
-    <section class="sky" id="sky"></section>
+    <section class="sky">
+      <div id="sky"></div>
+      <div id="quote"></div>
+    </section>
     <div class="today">
       <section class="now" id="now" aria-live="polite"><p class="now-wait">Carregando…</p></section>
       <section id="day-line" hidden>
         <label class="today-h" for="line-input">Uma linha sobre hoje</label>
+        <p class="line-ask" id="line-ask"></p>
         <div class="line-row">
           <input id="line-input" type="text" maxlength="200" placeholder="Se quiser" autocomplete="off" />
           <button class="btn-primary" id="line-save">Guardar</button>
@@ -67,6 +75,7 @@ export function renderDashboard(container, ctx) {
     routines: null, tasks: null, projects: [], events: [], log: null,
     skipped: [],        // tarefas puladas em "Ver outra" (só nesta visita)
     showMore: false,
+    quotes: null, quote: null, remindAfter: undefined,
   };
   const drawn = {};
   const put = (sel, html) => {
@@ -81,6 +90,28 @@ export function renderDashboard(container, ctx) {
     const view = compute(state, today, now.getHours() * 60 + now.getMinutes());
     put("#now", nowCard(view, state));
     put("#rest", restHtml(view, state, today));
+  }
+
+  // --- Frase do dia ---
+  // A escolha fica gravada (lastShown), para ser a mesma em todos os aparelhos.
+  // Por isso espera o servidor antes de sortear; sem rede, decide sozinho.
+  let quoteWait = null;
+  function paintQuote(fromCache) {
+    const q = pickQuote(state.quotes, today);
+    if (fromCache && navigator.onLine && q?.lastShown !== today) {
+      quoteWait ??= setTimeout(() => paintQuote(false), 4000);
+      return;
+    }
+    clearTimeout(quoteWait);
+    state.quote = q;
+    if (q && q.lastShown !== today) markShown(uid, q.id, today).catch(console.error);
+    put("#quote", q ? `
+      <button class="sky-quote" data-act="quote">
+        <span class="sky-quote-text">“${escapeHtml(q.text)}”</span>
+        <span class="sky-quote-by">${q.by ? `${escapeHtml(q.by)} · ` : ""}<u>${q.mean ? "entenda a frase" : "ver mais"}</u></span>
+      </button>` : `
+      <button class="sky-quote" data-act="quotes"><span class="sky-quote-by"><u>Adicionar frases para o dia</u></span></button>`);
+    $("#line-ask").textContent = q?.ask || "";
   }
 
   // --- Céu ---
@@ -117,6 +148,8 @@ export function renderDashboard(container, ctx) {
     watchProjects(uid, (projects) => { state.projects = projects; paint(); }),
     watchEvents(uid, (events) => { state.events = events; paint(); }),
     watchDayLog(uid, today, (log) => { state.log = log; paint(); paintSky(); }),
+    watchQuotes(uid, (quotes, fromCache) => { state.quotes = quotes; paintQuote(fromCache); paint(); }),
+    watchReminder(uid, (day) => { state.remindAfter = day; paint(); }),
     watchDay(uid, today, (d) => {
       const input = $("#line-input");
       if (document.activeElement !== input) input.value = d.line || "";
@@ -133,10 +166,13 @@ export function renderDashboard(container, ctx) {
   window.addEventListener("resize", onResize);
 
   // --- Toques ---
-  container.addEventListener("click", (e) => {
+  // O container é reaproveitado entre telas: sem remover na saída, voltar a
+  // Hoje somaria outro ouvinte e cada toque valeria por dois.
+  const onClick = (e) => {
     const b = e.target.closest("[data-act]");
     if (b) act(b.dataset.act, b.dataset.id);
-  });
+  };
+  container.addEventListener("click", onClick);
   function act(name, id) {
     const task = () => state.tasks.find((t) => t.id === id);
     const routine = () => state.routines.find((r) => r.id === id);
@@ -149,6 +185,13 @@ export function renderDashboard(container, ctx) {
       case "routine-snooze": openSnooze(uid, "routine", routine()); break;
       case "restart": openReorganize(uid, pendingRoutines(state.routines, today), today, RESTART_PER_DAY); break;
       case "event": openEventForm(uid, state.events.find((x) => x.id === id)); break;
+      case "quote": openQuote(uid, state.quote); break;
+      case "quotes": navigate("/frases"); break;
+      case "quotes-add": askImportOnOpen(); navigate("/frases"); break;
+      case "quotes-later":
+        remindQuotesAfter(uid, addDays(today, REMIND_LATER)).catch(console.error);
+        toast("Lembro de novo em uma semana");
+        break;
       case "tasks": setTasksMode("list"); navigate("/tarefas"); break;
       case "radar": setTasksMode("radar"); navigate("/tarefas"); break;
       case "projects": navigate("/projetos"); break;
@@ -166,7 +209,9 @@ export function renderDashboard(container, ctx) {
 
   return () => {
     unsubs.forEach((u) => u());
+    container.removeEventListener("click", onClick);
     clearInterval(timer);
+    clearTimeout(quoteWait);
     window.removeEventListener("resize", onResize);
     document.body.classList.remove("on-today");
     applyTheme(); // devolve a cor da barra do sistema
@@ -261,7 +306,17 @@ function restHtml(v, state, today) {
       </div>`;
   }
   html += tiles.length ? `<div class="tiles">${tiles.join("")}</div>` : `<p class="dash-empty">Sem compromissos nem rotinas hoje.</p>`;
-  return html + deadlinesHtml(state.tasks, today) + soonHtml(state, today) + projectsHtml(state);
+  return html + deadlinesHtml(state.tasks, today) + soonHtml(state, today) + projectsHtml(state) + quotesHtml(state, today);
+}
+
+// Lembrete de incluir frases: só quando as inéditas estão acabando.
+function quotesHtml(state, today) {
+  const text = state.quotes && state.remindAfter !== undefined && reminderText(state.quotes, state.remindAfter, today);
+  if (!text) return "";
+  return head("Frases do dia") + `
+    <div class="quote-remind"><p>${text}</p>
+      <div><button class="btn-primary" data-act="quotes-add">Adicionar</button><button class="btn-ghost" data-act="quotes-later">Depois</button></div>
+    </div>`;
 }
 
 function eventTile(ev, date, nowMin) {
@@ -358,7 +413,7 @@ function skyHtml(date, W, log, colors, isNew, total) {
   const H = SKY_H;
   // O arco começa à direita do relógio, para nunca passar por trás dele.
   const x0 = Math.max(W * 0.3, 125), x1 = W * 0.94;
-  const arc = (t) => [(x0 + x1) / 2 - ((x1 - x0) / 2) * Math.cos(Math.PI * t), 196 - 104 * Math.sin(Math.PI * t)].map((n) => n.toFixed(1));
+  const arc = (t) => [(x0 + x1) / 2 - ((x1 - x0) / 2) * Math.cos(Math.PI * t), 170 - 80 * Math.sin(Math.PI * t)].map((n) => n.toFixed(1));
   const [sx, sy] = arc(s.sunAt);
   const [mx, my] = arc(s.moonAt);
   const w = (f) => (W * f).toFixed(1);
@@ -374,9 +429,9 @@ function skyHtml(date, W, log, colors, isNew, total) {
       <g fill="#fff" opacity="${(s.night * 0.8).toFixed(2)}">${far}</g>
       ${s.day ? `<g opacity="${s.day.toFixed(2)}"><circle cx="${sx}" cy="${sy}" r="38" fill="${s.sun}" fill-opacity=".2"/><circle cx="${sx}" cy="${sy}" r="20" fill="${s.sun}"/></g>` : ""}
       ${s.night ? `<g opacity="${s.night.toFixed(2)}"><circle cx="${mx}" cy="${my}" r="26" fill="#e9ecff" fill-opacity=".14"/><circle cx="${mx}" cy="${my}" r="14" fill="#e9ecff"/></g>` : ""}
-      <path d="M0 206C${w(0.15)} 168 ${w(0.29)} 164 ${w(0.43)} 198C${w(0.55)} 160 ${w(0.72)} 150 ${W} 194V${H}H0Z" fill="${s.back}"/>
-      <path d="M0 228C${w(0.2)} 198 ${w(0.41)} 212 ${w(0.58)} 224C${w(0.75)} 202 ${w(0.87)} 204 ${W} 218V${H}H0Z" fill="${s.front}"/>
-      <path d="M0 246C${w(0.25)} 226 ${w(0.6)} 250 ${W} 240V${H}H0Z" fill="var(--bg)"/>
+      <path d="M0 178C${w(0.15)} 146 ${w(0.29)} 142 ${w(0.43)} 172C${w(0.55)} 140 ${w(0.72)} 132 ${W} 168V${H}H0Z" fill="${s.back}"/>
+      <path d="M0 190C${w(0.2)} 166 ${w(0.41)} 172 ${w(0.58)} 180C${w(0.75)} 166 ${w(0.87)} 168 ${W} 178V${H}H0Z" fill="${s.front}"/>
+      <path d="M0 290C${w(0.25)} 272 ${w(0.6)} 294 ${W} 284V${H}H0Z" fill="var(--bg)"/>
       ${lights.length > 1 ? `<path d="M${path}" fill="none" stroke="#fff" opacity="${(0.25 + s.night * 0.35).toFixed(2)}"/>` : ""}
       ${lights.map((l) => `<g class="${isNew(l.id) ? "light-new" : ""}"><circle cx="${l.x.toFixed(1)}" cy="${l.y.toFixed(1)}" r="9" fill="${l.c}" fill-opacity=".45"/><circle cx="${l.x.toFixed(1)}" cy="${l.y.toFixed(1)}" r="3.6" fill="#fff"/></g>`).join("")}
     </svg>

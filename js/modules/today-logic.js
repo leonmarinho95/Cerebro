@@ -98,8 +98,8 @@ export function lightSpots(n, width) {
   const frac = (v) => v - Math.floor(v);
   for (let k = 1; spots.length < Math.min(n, MAX_LIGHTS) && k < 900; k++) {
     const x = width * (0.05 + 0.9 * frac(k * 0.61803 + 0.2));
-    const y0 = x < 190 ? 132 : 70;
-    const y = y0 + (172 - y0) * frac(k * 0.75488 + 0.1);
+    const y0 = x < 190 ? 128 : 66;
+    const y = y0 + (152 - y0) * frac(k * 0.75488 + 0.1);
     const gap = k < 300 ? 34 : k < 600 ? 22 : 12;
     if (spots.every((s) => Math.hypot(s.x - x, s.y - y) >= gap)) spots.push({ x, y });
   }

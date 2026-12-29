@@ -8,6 +8,7 @@
 import { createTask } from "./tasks-data.js";
 import { createNote } from "./notes-data.js";
 import { createEvent } from "./events-data.js";
+import { createQuote } from "./quotes-data.js";
 import { DEADLINE_LEADS, REPEATS, DEFAULT_DEADLINE_LEAD } from "./deadlines-logic.js";
 import { chipField, wireChips } from "./deadlines.js";
 import { DURATIONS } from "./tasks.js";
@@ -22,6 +23,7 @@ export function openCapture(uid, { onSaved } = {}) {
       <button type="button" class="chip sel" data-type="task">Tarefa</button>
       <button type="button" class="chip" data-type="note">Nota</button>
       <button type="button" class="chip" data-type="event">Data</button>
+      <button type="button" class="chip" data-type="quote">Frase</button>
     </div>
 
     <label class="field" id="cap-title-field" style="display:none;margin-bottom:12px">
@@ -35,6 +37,11 @@ export function openCapture(uid, { onSaved } = {}) {
     <div class="field e-row2" id="cap-event-field" style="display:none">
       <label><span class="field-label">Dia</span><input id="cap-date" type="date" value="${todayKey()}" /></label>
       <label><span class="field-label">Hora (opcional)</span><input id="cap-time" type="time" /></label>
+    </div>
+
+    <div class="field e-row2" id="cap-quote-field" style="display:none">
+      <label><span class="field-label">Autor (opcional)</span><input id="cap-by" type="text" /></label>
+      <label><span class="field-label">Obra (opcional)</span><input id="cap-src" type="text" /></label>
     </div>
 
     <div class="field" id="cap-when-field">
@@ -96,11 +103,13 @@ export function openCapture(uid, { onSaved } = {}) {
     overlay.querySelectorAll("#cap-type .chip").forEach((c) => c.classList.toggle("sel", c === b));
     const isNote = type === "note";
     const isEvent = type === "event";
+    const isQuote = type === "quote";
+    overlay.querySelector("#cap-quote-field").style.display = isQuote ? "" : "none";
     whenField.style.display = type === "task" ? "" : "none";  // vencimento só p/ tarefa
     eventField.style.display = isEvent ? "" : "none";          // dia/hora só p/ data
     titleField.style.display = isNote ? "" : "none";           // título só p/ nota
-    textEl.placeholder = isNote ? "Escreva a nota..." : isEvent ? "O que acontece? Ex.: Dentista" : "Escreva qualquer coisa...";
-    hintEl.textContent = isNote ? "Vira uma nota" : isEvent ? "Vira um compromisso (aniversário: em Mais → Datas)" : "Vira uma tarefa";
+    textEl.placeholder = isNote ? "Escreva a nota..." : isQuote ? "Escreva ou cole a frase" : isEvent ? "O que acontece? Ex.: Dentista" : "Escreva qualquer coisa...";
+    hintEl.textContent = isNote ? "Vira uma nota" : isQuote ? "Várias? Em Mais → Frases" : isEvent ? "Vira um compromisso (aniversário: em Mais → Datas)" : "Vira uma tarefa";
     (isNote ? titleEl : textEl).focus();
   });
 
@@ -125,6 +134,10 @@ export function openCapture(uid, { onSaved } = {}) {
       const time = overlay.querySelector("#cap-time").value || null;
       saving = createEvent(uid, { kind: "once", title: text, date, time });
       done = "Compromisso criado";
+    } else if (type === "quote") {
+      const val = (id) => overlay.querySelector(id).value;
+      saving = createQuote(uid, { text, by: val("#cap-by"), src: val("#cap-src") });
+      done = "Frase guardada";
     } else {
       const task = { title: text, durationMin };
       if (when === "today") task.dueDate = todayKey();

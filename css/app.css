@@ -1161,7 +1161,7 @@ ul, ol { list-style: none; }
 .on-today .topbar .icon-btn:hover { background: rgba(255, 255, 255, 0.16); }
 .on-today .view { padding-top: 0; }
 
-.sky { position: relative; margin: 0 -16px; height: 262px; overflow: hidden; }
+.sky { position: relative; margin: 0 -16px; height: 304px; overflow: hidden; }
 .sky svg { display: block; }
 .sky-text { position: absolute; left: 18px; top: 60px; color: #fff; }
 .sky-clock { display: block; font: 800 44px/1 var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -1221,3 +1221,51 @@ ul, ol { list-style: none; }
 .tile-name { font: 800 1.12rem/1.15 var(--font-display); overflow-wrap: anywhere; }
 .tile-snz { position: absolute; top: 0; right: 0; width: 44px; height: 44px; display: grid; place-items: center; }
 .tile-snz svg { width: 19px; height: 19px; }
+
+/* Frase do dia, no horizonte */
+.sky-quote {
+  position: absolute; left: 0; right: 0; bottom: 42px; padding: 8px 18px;
+  color: #fff; text-align: left; line-height: 1.32;
+}
+.sky-quote-text { display: block; font-weight: 600; font-size: 1.08rem; text-wrap: balance; }
+.sky-quote-by { display: block; margin-top: 3px; font-size: 0.8rem; }
+.sky-quote-by u { text-underline-offset: 3px; }
+.sky-quote:focus-visible { outline-color: #fff; outline-offset: -4px; }
+.line-ask { margin: -6px 0 10px; color: var(--text-soft); font-size: 0.92rem; }
+.quote-title { margin-bottom: 4px; line-height: 1.25; }
+.quote-src { color: var(--text-soft); font-size: 0.9rem; }
+.quote-h { margin: 16px 0 3px; font: 700 0.95rem/1.3 var(--font-display); }
+.quote-link { min-height: 44px; margin-top: 8px; }
+.sky-quote-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+
+/* Frases: lista, inclusão e lembrete */
+.line-ask:empty { display: none; }
+.qt-filter {
+  width: 100%; min-height: 46px; padding: 0 14px; margin-bottom: 12px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--surface-1); font-size: 1rem;
+}
+.qt-row {
+  display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius);
+}
+.qt-row.is-off .qt-text { color: var(--text-soft); }
+.qt-text { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.qt-meta { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; font-size: 0.82rem; color: var(--text-soft); }
+.qt-meta span:last-child { flex: none; }
+.qt-more { margin-bottom: 8px; }
+.qt-more summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; font-size: 0.9rem; cursor: pointer; }
+.im-row { display: flex; gap: 8px; }
+.im-file { position: relative; overflow: hidden; cursor: pointer; }
+.im-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+.im-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.im-list { margin-top: 12px; max-height: 46vh; overflow-y: auto; border-block: 1px solid var(--border); }
+.im-item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.im-item:last-child { border-bottom: none; }
+.im-item label { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.im-item input { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); }
+.im-item strong { display: block; font-size: 0.92rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.im-item small { color: var(--text-soft); font-size: 0.8rem; }
+.im-item .link-btn { flex: none; min-height: 44px; }
+.btn-primary:disabled { opacity: 0.5; }
+.quote-remind { padding: 14px 16px; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); }
+.quote-remind div { display: flex; gap: 8px; margin-top: 10px; }

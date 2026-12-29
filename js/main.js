@@ -23,6 +23,7 @@ import { renderMore } from "./modules/more.js";
 import { renderNotes } from "./modules/notes.js";
 import { renderTags } from "./modules/tags.js";
 import { renderEvents } from "./modules/events.js";
+import { renderQuotes } from "./modules/quotes.js";
 import { openSearch } from "./modules/search.js";
 
 const appEl = document.getElementById("app");
@@ -134,6 +135,10 @@ function registerRoutes() {
   registerRoute("/datas", {
     title: "Datas",
     render: renderEvents,
+  });
+  registerRoute("/frases", {
+    title: "Frases",
+    render: renderQuotes,
   });
   registerRoute("/tags", {
     title: "Tags",
