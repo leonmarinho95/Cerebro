@@ -38,6 +38,15 @@ export function renderMore(container, ctx) {
         <span class="more-arrow">${icons.chevron}</span>
       </button>
 
+      <button class="more-item" data-go="/leitura">
+        <span class="more-icon">${icons.bookmark}</span>
+        <span class="more-text">
+          <span class="more-title">Leitura</span>
+          <span class="more-sub">Livro atual, trechos e estante</span>
+        </span>
+        <span class="more-arrow">${icons.chevron}</span>
+      </button>
+
       <button class="more-item" data-go="/frases">
         <span class="more-icon">${icons.quote}</span>
         <span class="more-text">

@@ -22,8 +22,11 @@ export function pickQuote(quotes, today = todayKey()) {
   const on = quotes.filter((q) => q.active !== false);
   const current = on.find((q) => q.lastShown === today);
   if (current) return current;
+  // Trechos do livro atual se alternam com as outras, em vez de vir em fila.
+  const last = [...quotes].sort((a, b) => (b.lastShown || "").localeCompare(a.lastShown || ""))[0];
+  const rest = last?.lastShown && last.bookId ? (q) => (q.bookId ? 1 : 0) : () => 0;
   return on.sort((a, b) =>
-    (a.lastShown || "").localeCompare(b.lastShown || "") || (a.order || 0) - (b.order || 0))[0] || null;
+    (a.lastShown || "").localeCompare(b.lastShown || "") || rest(a) - rest(b) || (a.order || 0) - (b.order || 0))[0] || null;
 }
 
 export const unseenCount = (quotes) => quotes.filter((q) => q.active !== false && !q.lastShown).length;

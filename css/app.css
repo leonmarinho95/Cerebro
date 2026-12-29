@@ -1269,3 +1269,23 @@ ul, ol { list-style: none; }
 .btn-primary:disabled { opacity: 0.5; }
 .quote-remind { padding: 14px 16px; background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); }
 .quote-remind div { display: flex; gap: 8px; margin-top: 10px; }
+
+/* Leitura */
+.tile-name, .tile-sub { display: block; }
+.tile-sub { margin-top: 4px; font-size: 0.82rem; font-weight: 600; }
+.book-card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 20px; padding: 14px 16px 10px; }
+.book-sky { display: block; width: 100%; height: auto; border-radius: 14px; background: linear-gradient(#0f1538, #2a2f66); }
+.book-title { margin-top: 14px; font: 800 1.4rem/1.2 var(--font-display); overflow-wrap: anywhere; }
+.book-author, .book-note { color: var(--text-soft); font-size: 0.9rem; }
+.book-note { margin-top: 10px; }
+.book-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0 10px; }
+.book-nums strong { display: block; font: 800 2rem/1.05 var(--font-display); font-variant-numeric: tabular-nums; }
+.book-nums span { color: var(--text-soft); font-size: 0.86rem; }
+.book-card .bar { height: 8px; }
+.habit-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 2px 0; color: var(--text-soft); font-size: 0.9rem; }
+.habit-row .link-btn { flex: none; min-height: 44px; }
+.rl-save { width: 100%; min-height: 50px; justify-content: center; }
+.rl-links { display: flex; flex-direction: column; align-items: flex-start; margin-top: 8px; }
+.rl-links .quote-link { margin-top: 0; }
+.modal .book-sky { margin-bottom: 14px; }
+@media (max-width: 350px) { .tile-name { font-size: 1rem; } .tile-main { padding: 11px; } }

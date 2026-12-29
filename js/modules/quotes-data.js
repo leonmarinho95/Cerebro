@@ -3,6 +3,7 @@
 //   { text, by, src, mean, practice, ask, active,
 //     lastShown  'YYYY-MM-DD' do último dia em que apareceu, ou null (inédita)
 //     order      desempate entre inéditas (menor primeiro)
+//     bookId     livro de onde veio o trecho (Leitura), ou null
 //     addedDay, createdAt, updatedAt }
 // Lembrete: users/{uid}/settings/quotes { remindAfter: 'YYYY-MM-DD' }
 
@@ -31,7 +32,7 @@ const fresh = (q, order) => ({
 
 // Avulsa: ordem negativa, passa à frente das outras inéditas (aparece amanhã).
 export function createQuote(uid, q) {
-  return addDoc(userCol(uid, "quotes"), fresh(q, -Date.now()));
+  return addDoc(userCol(uid, "quotes"), { ...fresh(q, -Date.now()), bookId: q.bookId || null });
 }
 
 export function importQuotes(uid, list) {

@@ -103,6 +103,12 @@ export async function deleteRoutine(uid, id) {
 // segunda ficava esperando a primeira chegar ao servidor.
 export function markRoutineDone(uid, routine, dateKey = todayKey(), note = null) {
   const batch = writeBatch(db);
+  addRoutineDone(batch, uid, routine, dateKey, note);
+  return batch.commit();
+}
+
+// A mesma marcação dentro de um batch de outro módulo (ex.: Leitura).
+export function addRoutineDone(batch, uid, routine, dateKey, note = null) {
   batch.set(doc(userSubCol(uid, "routines", routine.id, "entries")), {
     date: dateKey,
     value: true,
@@ -117,7 +123,6 @@ export function markRoutineDone(uid, routine, dateKey = todayKey(), note = null)
   logDone(batch, uid, doneRoutineLogId(routine.id, dateKey), {
     kind: "routine", refId: routine.id, title: routine.name, day: dateKey,
   });
-  return batch.commit();
 }
 
 // Desfaz a marcação de uma data: remove a entry daquela data e recalcula

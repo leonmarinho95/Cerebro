@@ -36,6 +36,9 @@ import { toast } from "../lib/ui.js";
 import { openQuote, askImportOnOpen } from "./quotes.js";
 import { watchQuotes, markShown, watchReminder, remindQuotesAfter } from "./quotes-data.js";
 import { pickQuote, reminderText, REMIND_LATER } from "./quotes-logic.js";
+import { watchBooks, watchReadingSettings } from "./reading-data.js";
+import { currentReading, progressLabel, readToday, unitLabel } from "./reading-logic.js";
+import { openReadingLog } from "./reading.js";
 import { navigate } from "../router.js";
 
 const UPCOMING_WINDOW = 3;  // dias de antecipação em "Próximos dias"
@@ -45,6 +48,7 @@ const NIGHT_HOUR = 20;      // a partir daqui aparece "Uma linha sobre hoje"
 const SKY_H = 304;
 const TASK_LIGHT = "#f2c14e";
 const EVENT_COLOR = "#b9adf7";
+const BOOK_COLOR = "#f2c14e";
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -76,6 +80,7 @@ export function renderDashboard(container, ctx) {
     skipped: [],        // tarefas puladas em "Ver outra" (só nesta visita)
     showMore: false,
     quotes: null, quote: null, remindAfter: undefined,
+    books: [], reading: {},
   };
   const drawn = {};
   const put = (sel, html) => {
@@ -149,6 +154,8 @@ export function renderDashboard(container, ctx) {
     watchEvents(uid, (events) => { state.events = events; paint(); }),
     watchDayLog(uid, today, (log) => { state.log = log; paint(); paintSky(); }),
     watchQuotes(uid, (quotes, fromCache) => { state.quotes = quotes; paintQuote(fromCache); paint(); }),
+    watchBooks(uid, (books) => { state.books = books; paint(); }),
+    watchReadingSettings(uid, (s) => { state.reading = s; paint(); }),
     watchReminder(uid, (day) => { state.remindAfter = day; paint(); }),
     watchDay(uid, today, (d) => {
       const input = $("#line-input");
@@ -183,6 +190,11 @@ export function renderDashboard(container, ctx) {
       case "more": state.showMore = !state.showMore; paint(); break;
       case "routine": toggleRoutine(uid, routine(), today); break;
       case "routine-snooze": openSnooze(uid, "routine", routine()); break;
+      case "book": {
+        const { book, routine: linked } = currentReading(state.books, state.reading, state.routines);
+        openReadingLog(uid, book, linked);
+        break;
+      }
       case "restart": openReorganize(uid, pendingRoutines(state.routines, today), today, RESTART_PER_DAY); break;
       case "event": openEventForm(uid, state.events.find((x) => x.id === id)); break;
       case "quote": openQuote(uid, state.quote); break;
@@ -243,7 +255,8 @@ function compute(state, today, nowMin) {
   const pending = state.routines
     .filter((r) => r.lastDoneDate !== today && (r._status.state === "due" || r._status.state === "overdue"))
     .sort((a, b) => a._status.daysUntil - b._status.daysUntil);
-  return { agenda, next, nowMin, order, doneToday, pending };
+  const { book, routine } = currentReading(state.books, state.reading, state.routines);
+  return { agenda, next, nowMin, order, doneToday, pending, book, linked: book ? routine : null };
 }
 
 /* ---------- Agora ---------- */
@@ -290,10 +303,16 @@ function moreRow(t) {
 /* ---------- Seu dia e o resto ---------- */
 function restHtml(v, state, today) {
   let html = "";
+  // Com livro em leitura, a rotina ligada a ele dá lugar ao bloco do livro.
+  const other = (r) => r.id !== v.linked?.id;
+  const bookDone = v.book && (v.book.lastReadDay === today || v.linked?.lastDoneDate === today);
+  const bookHtml = v.book ? [bookTile(v, state.reading.cue, bookDone, today)] : [];
   const tiles = [
     ...v.agenda.map(({ ev, date }) => eventTile(ev, date, v.nowMin)),
-    ...v.pending.map((r) => routineTile(r, false)),
-    ...v.doneToday.map((r) => routineTile(r, true)),
+    ...(bookDone ? [] : bookHtml),
+    ...v.pending.filter(other).map((r) => routineTile(r, false)),
+    ...(bookDone ? bookHtml : []),
+    ...v.doneToday.filter(other).map((r) => routineTile(r, true)),
   ];
   html += `<h2 class="today-h">Seu dia</h2>`;
   if (v.pending.length > RESTART_PER_DAY && v.pending.some((r) => r._status.state === "overdue")) {
@@ -333,14 +352,24 @@ function routineTile(r, done) {
   return tile({ color: r.color || EVENT_COLOR, off: done, top, name: r.name, act: "routine", id: r.id, pressed: done, snooze: !done });
 }
 
-function tile({ color, off, top, name, act, id, pressed = null, snooze = false }) {
+function bookTile(v, cue, done, today) {
+  const got = readToday(v.book, today);
+  const top = done ? `Lido hoje ✓${got ? ` · ${got} ${unitLabel(v.book.unit, got)}` : ""}` : cue || "Leitura";
+  const due = v.linked && v.pending.includes(v.linked);
+  return tile({
+    color: BOOK_COLOR, off: done, top, name: v.book.title, sub: progressLabel(v.book, { short: true }),
+    act: "book", id: v.book.id, snooze: due && !done, snoozeId: v.linked?.id,
+  });
+}
+
+function tile({ color, off, top, name, sub = "", act, id, pressed = null, snooze = false, snoozeId = id }) {
   const style = off ? `border-color:${color}` : `background:${color};border-color:${color};color:${inkOn(color)}`;
   return `
     <div class="tile ${off ? "off" : ""}" style="${style}">
       <button class="tile-main" data-act="${act}" data-id="${id}" ${pressed === null ? "" : `aria-pressed="${pressed}"`}>
-        <span class="tile-top ${snooze ? "with-snz" : ""}">${escapeHtml(top)}</span><span class="tile-name">${escapeHtml(name)}</span>
+        <span class="tile-top ${snooze ? "with-snz" : ""}">${escapeHtml(top)}</span><span><span class="tile-name">${escapeHtml(name)}</span>${sub ? `<span class="tile-sub">${escapeHtml(sub)}</span>` : ""}</span>
       </button>
-      ${snooze ? `<button class="tile-snz" data-act="routine-snooze" data-id="${id}" aria-label="Adiar: ${escapeHtml(name)}">${icons.snooze}</button>` : ""}
+      ${snooze ? `<button class="tile-snz" data-act="routine-snooze" data-id="${snoozeId}" aria-label="Adiar: ${escapeHtml(name)}">${icons.snooze}</button>` : ""}
     </div>`;
 }
 
