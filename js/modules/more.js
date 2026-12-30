@@ -60,7 +60,7 @@ export function renderMore(container, ctx) {
         <span class="more-icon">${icons.grid}</span>
         <span class="more-text">
           <span class="more-title">Outros apps</span>
-          <span class="more-sub">Abrir e conectar Capital, Garagem e outros</span>
+          <span class="more-sub">Capital, Garagem, Gradus e Monitor</span>
         </span>
         <span class="more-arrow">${icons.chevron}</span>
       </button>

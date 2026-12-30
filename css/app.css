@@ -1304,3 +1304,4 @@ ul, ol { list-style: none; }
 a.soon-item { color: inherit; text-decoration: none; }
 .today-head a.link-btn { display: inline-flex; align-items: center; }
 .app-fact { color: var(--text-soft); font-size: 0.86rem; }
+a.soon-item .soon-name { white-space: normal; overflow-wrap: anywhere; }

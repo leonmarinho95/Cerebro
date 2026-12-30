@@ -41,7 +41,7 @@ import { currentReading, progressLabel, readToday, unitLabel } from "./reading-l
 import { openReadingLog } from "./reading.js";
 import { APPS } from "./apps-config.js";
 import { linkedApps, watchApp } from "./apps-data.js";
-import { capitalSummary, garageSummary } from "./apps-logic.js";
+import { summarize } from "./apps-logic.js";
 import { navigate } from "../router.js";
 
 const UPCOMING_WINDOW = 3;  // dias de antecipação em "Próximos dias"
@@ -411,7 +411,7 @@ function appsHtml(state, today) {
       return title + `<div class="soon-card"><button class="soon-item soon-btn" data-act="apps"><span class="soon-name">${
         st === "denied" ? "Esta conta não tem acesso. Ver conexões" : "Conecte de novo para ver o resumo"}</span></button></div>`;
     }
-    const sum = id === "capital" ? capitalSummary(data, !!state.links[id].values, today) : garageSummary(data, today);
+    const sum = summarize(id, data, !!state.links[id].values, today);
     const shown = sum.items.length === APP_ITEMS + 1 ? APP_ITEMS + 1 : APP_ITEMS; // nunca "Mais 1"
     const more = sum.items.length - shown;
     const link = `href="${app.href}" target="_blank" rel="noopener"`;

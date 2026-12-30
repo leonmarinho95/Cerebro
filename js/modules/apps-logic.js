@@ -1,9 +1,9 @@
 // modules/apps-logic.js
 // Resumos dos outros apps (lógica pura, sem Firestore e sem DOM).
-// Cada resumo: { items: [{ title, label, tone 'late'|'near'|'ok' }], facts: [texto] }
+// Cada resumo: { items: [{ title, label, tone 'late'|'near'|'ok' }], facts: [texto], empty }
 // As regras de cálculo seguem as de cada app, para os dois dizerem o mesmo.
 
-import { todayKey, diffDays, addDays, shortDate } from "../lib/dates.js";
+import { todayKey, diffDays, addDays, shortDate, fromDayKey, toDayKey, agoLabel } from "../lib/dates.js";
 
 const monthOf = (day) => day.slice(0, 7);
 export function shiftMonth(month, k) {
@@ -131,4 +131,71 @@ export function garageSummary({ tarefas, config }, today = todayKey()) {
   }
   items.sort((a, b) => a.sort - b.sort);
   return { items, facts: [], empty: "Nenhuma manutenção vencida ou próxima." };
+}
+
+/* ---------- Gradus ---------- */
+export function mondayOf(day) {
+  return addDays(day, -((fromDayKey(day).getDay() + 6) % 7));
+}
+
+export function gymSummary({ sessions, workouts, mind, user }, today = todayKey()) {
+  const prefs = user?.prefs || {};
+  const monday = mondayOf(today);
+  const list = [...sessions].sort((a, b) => b.date.localeCompare(a.date) || (b.startedAt || 0) - (a.startedAt || 0));
+  const done = list.filter((s) => s.status === "done");
+  const active = list.find((s) => s.status === "active");
+  const items = [];
+  if (active) {
+    items.push({ title: active.workoutName || "Treino", label: "em andamento", tone: "near" });
+  } else if (done[0]?.date === today) {
+    items.push({ title: done[0].workoutName || "Treino", label: "feito hoje ✓", tone: "ok" });
+  } else {
+    // A ficha seguinte, na ordem, à última treinada (regra do Gradus).
+    const plans = [...workouts].sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name, "pt-BR"));
+    const prev = done.find((s) => s.workoutId);
+    const next = plans.length ? plans[(plans.findIndex((w) => w.id === prev?.workoutId) + 1) % plans.length] : null;
+    if (next) items.push({ title: `Próximo: ${next.name}`, label: done[0] ? `treinou ${agoLabel(done[0].date, today)}` : "", tone: "ok" });
+  }
+  const facts = [];
+  const goal = prefs.weeklyGoal || 3;
+  const count = done.filter((s) => s.date >= monday).length;
+  if (done.length || items.length) facts.push(count >= goal ? `Meta da semana batida: ${count} de ${goal} treinos` : `${count} de ${goal} treinos nesta semana`);
+  const days = new Set(mind.filter((e) => e.date >= monday).map((e) => e.date)).size;
+  if (days) facts.push(`Mente: ${days} de ${prefs.mindGoal || 5} dias nesta semana`);
+  return { items, facts, empty: "Nenhuma ficha de treino ainda." };
+}
+
+/* ---------- Monitor ---------- */
+const EVENT_AHEAD = 7;
+export function investSummary({ resumo }, showValues, today = todayKey()) {
+  let now = null;
+  try { now = JSON.parse(resumo?.dados || "null")?.atual; } catch { /* formato inesperado: sem resumo */ }
+  if (!now) return { items: [], facts: [], empty: "Ainda sem dados do programa." };
+  const made = resumo.gerado_em?.toDate ? toDayKey(resumo.gerado_em.toDate()) : null;
+  const age = made ? Math.max(0, diffDays(made, today)) : 0;
+  // dias_ate foi contado no dia em que o programa rodou: desconta a idade.
+  const events = (now.proximos_eventos || [])
+    .map((e) => ({ title: e.descricao || "", days: Number.isFinite(e.dias_ate) ? e.dias_ate - age : null }))
+    .filter((e) => e.days !== null && e.days >= 0 && e.days <= EVENT_AHEAD)
+    .sort((a, b) => a.days - b.days)
+    .map((e) => ({ title: e.title, label: dueLabel(e.days), tone: "ok" }));
+  const alerts = (now.alertas || []).map((a) => ({ title: [a.ticker, a.descricao].filter(Boolean).join(" "), label: "alerta", tone: "near" }));
+  const facts = [];
+  const p = now.patrimonio;
+  if (showValues && Number.isFinite(p?.total)) {
+    const pct = Number.isFinite(p.ganho_pct) ? ` · ganho de ${p.ganho_pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%` : "";
+    facts.push(`Patrimônio: ${money(p.total * 100)}${pct}`);
+  }
+  if (made) facts.push(`Dados de ${age === 0 ? "hoje" : age === 1 ? "ontem" : `${age} dias atrás`}`);
+  return { items: [...alerts, ...events], facts, empty: "Nenhum alerta nem evento nos próximos 7 dias." };
+}
+
+export function summarize(id, data, showValues, today = todayKey()) {
+  switch (id) {
+    case "capital": return capitalSummary(data, showValues, today);
+    case "garagem": return garageSummary(data, today);
+    case "gradus": return gymSummary(data, today);
+    case "monitor": return investSummary(data, showValues, today);
+    default: return { items: [], facts: [], empty: "" };
+  }
 }

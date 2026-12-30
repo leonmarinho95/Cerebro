@@ -13,11 +13,12 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence,
-  collection, doc, getDoc, query, where, onSnapshot,
+  collection, doc, getDoc, query, where, orderBy, limit, onSnapshot,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 import { APPS } from "./apps-config.js";
-import { capitalRange } from "./apps-logic.js";
+import { capitalRange, mondayOf } from "./apps-logic.js";
+import { todayKey } from "../lib/dates.js";
 
 /* ---------- O que está ligado neste aparelho ---------- */
 const key = (uid) => `cerebro-apps:${uid}`;
@@ -66,6 +67,14 @@ const MESSAGES = {
   "permission-denied": "Esta conta não tem acesso a este app",
 };
 
+// Documento pequeno, só para testar o acesso logo após entrar.
+const PROBE = {
+  capital: (db, user) => doc(db, "usuarios", user, "config", "app"),
+  garagem: (db) => doc(db, "config", "app"),
+  gradus: (db, user) => doc(db, "users", user),
+  monitor: (db) => doc(db, "site", "resumo"),
+};
+
 // Precisa ser chamada direto de um toque (senão o navegador barra a janela).
 export async function connectApp(uid, id, email) {
   const { auth, db } = connection(uid, id);
@@ -73,7 +82,7 @@ export async function connectApp(uid, id, email) {
   provider.setCustomParameters(email ? { login_hint: email } : { prompt: "select_account" });
   try {
     const { user } = await signInWithPopup(auth, provider);
-    await getDoc(id === "capital" ? doc(db, "usuarios", user.uid, "config", "app") : doc(db, "config", "app"));
+    await getDoc(PROBE[id](db, user.uid)); // confere se a conta tem acesso
     save(uid, { ...linkedApps(uid), [id]: { values: false, email: user.email || "" } });
   } catch (err) {
     if (err?.code === "permission-denied") await close(uid, id).catch(console.error);
@@ -98,7 +107,7 @@ export function watchApp(uid, id, callback) {
   const stopAuth = onAuthStateChanged(auth, (user) => {
     stopAll();
     if (!user) { last.delete(name); callback({ state: "signed-out" }); return; }
-    const sources = id === "capital" ? capitalSources(db, user.uid) : garageSources(db);
+    const sources = SOURCES[id](db, user.uid);
     const data = {};
     for (const [field, ref] of Object.entries(sources)) {
       stops.push(onSnapshot(ref, (snap) => {
@@ -124,6 +133,18 @@ function capitalSources(db, user) {
     ganhos: query(col("ganhos"), where("data", ">=", r.monthFrom), where("data", "<=", r.monthTo)),
   };
 }
-function garageSources(db) {
-  return { config: doc(db, "config", "app"), tarefas: collection(db, "tarefas") };
+function gymSources(db, user) {
+  const col = (n) => collection(db, "users", user, n);
+  return {
+    user: doc(db, "users", user),
+    workouts: query(col("workouts"), where("active", "==", true)),
+    sessions: query(col("sessions"), orderBy("date", "desc"), limit(20)),
+    mind: query(col("mind"), where("date", ">=", mondayOf(todayKey()))),
+  };
 }
+const SOURCES = {
+  capital: capitalSources,
+  garagem: (db) => ({ config: doc(db, "config", "app"), tarefas: collection(db, "tarefas") }),
+  gradus: gymSources,
+  monitor: (db) => ({ resumo: doc(db, "site", "resumo") }),
+};
