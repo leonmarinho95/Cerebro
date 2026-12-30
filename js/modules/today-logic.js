@@ -93,12 +93,12 @@ export function skyAt(h) {
 // Lugares das luzes: sempre os mesmos para a mesma ordem, sem cobrir o
 // relógio (canto superior esquerdo) nem encostar umas nas outras.
 export const MAX_LIGHTS = 30;
-export function lightSpots(n, width) {
+export function lightSpots(n, width, clear = 190, from = 0) { // clear: até onde vai o relógio; from: onde as luzes começam
   const spots = [];
   const frac = (v) => v - Math.floor(v);
   for (let k = 1; spots.length < Math.min(n, MAX_LIGHTS) && k < 900; k++) {
-    const x = width * (0.05 + 0.9 * frac(k * 0.61803 + 0.2));
-    const y0 = x < 190 ? 128 : 66;
+    const x = from + (width - from) * (0.05 + 0.9 * frac(k * 0.61803 + 0.2));
+    const y0 = x < clear ? 128 : 66;
     const y = y0 + (152 - y0) * frac(k * 0.75488 + 0.1);
     const gap = k < 300 ? 34 : k < 600 ? 22 : 12;
     if (spots.every((s) => Math.hypot(s.x - x, s.y - y) >= gap)) spots.push({ x, y });

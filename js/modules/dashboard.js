@@ -42,6 +42,7 @@ import { openReadingLog } from "./reading.js";
 import { APPS } from "./apps-config.js";
 import { linkedApps, watchApp } from "./apps-data.js";
 import { summarize } from "./apps-logic.js";
+import { isWide } from "../lib/screen.js";
 import { navigate } from "../router.js";
 
 const UPCOMING_WINDOW = 3;  // dias de antecipação em "Próximos dias"
@@ -76,6 +77,7 @@ export function renderDashboard(container, ctx) {
         </div>
       </section>
       <div id="rest"></div>
+      <div id="side"></div>
     </div>`;
   const $ = (s) => container.querySelector(s);
 
@@ -99,7 +101,8 @@ export function renderDashboard(container, ctx) {
     const now = new Date();
     const view = compute(state, today, now.getHours() * 60 + now.getMinutes());
     put("#now", nowCard(view, state));
-    put("#rest", restHtml(view, state, today));
+    put("#rest", dayHtml(view, state, today));
+    put("#side", sideHtml(state, today));
   }
 
   // --- Frase do dia ---
@@ -311,7 +314,12 @@ function moreRow(t) {
 }
 
 /* ---------- Seu dia e o resto ---------- */
-function restHtml(v, state, today) {
+// Coluna da direita na tela larga; no celular, vem logo abaixo de "Seu dia".
+function sideHtml(state, today) {
+  return deadlinesHtml(state.tasks, today) + appsHtml(state, today) + soonHtml(state, today) + projectsHtml(state) + quotesHtml(state, today);
+}
+
+function dayHtml(v, state, today) {
   let html = "";
   // Com livro em leitura, a rotina ligada a ele dá lugar ao bloco do livro.
   const other = (r) => r.id !== v.linked?.id;
@@ -335,7 +343,7 @@ function restHtml(v, state, today) {
       </div>`;
   }
   html += tiles.length ? `<div class="tiles">${tiles.join("")}</div>` : `<p class="dash-empty">Sem compromissos nem rotinas hoje.</p>`;
-  return html + deadlinesHtml(state.tasks, today) + appsHtml(state, today) + soonHtml(state, today) + projectsHtml(state) + quotesHtml(state, today);
+  return html;
 }
 
 // Lembrete de incluir frases: só quando as inéditas estão acabando.
@@ -477,14 +485,15 @@ function skyHtml(date, W, log, colors, isNew, total) {
   const s = skyAt(hourOf(date));
   const H = SKY_H;
   // O arco começa à direita do relógio, para nunca passar por trás dele.
-  const x0 = Math.max(W * 0.3, 125), x1 = W * 0.94;
+  const inset = isWide() ? Math.max(32, W / 2 - 580) : 0; // igual ao --inset do CSS
+  const x0 = Math.max(W * 0.3, inset ? inset + 200 : 125), x1 = W * 0.94;
   const arc = (t) => [(x0 + x1) / 2 - ((x1 - x0) / 2) * Math.cos(Math.PI * t), 170 - 80 * Math.sin(Math.PI * t)].map((n) => n.toFixed(1));
   const [sx, sy] = arc(s.sunAt);
   const [mx, my] = arc(s.moonAt);
   const w = (f) => (W * f).toFixed(1);
-  const far = lightSpots(12, W).map((p) => ({ x: W - p.x, y: p.y - 8 })).filter((p) => p.x > 175 || p.y > 140).map((p, i) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${i % 3 ? 0.9 : 1.2}"/>`).join("");
+  const far = lightSpots(12, W).map((p) => ({ x: W - p.x, y: p.y - 8 })).filter((p) => p.x > inset + 175 || p.y > 140).map((p, i) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${i % 3 ? 0.9 : 1.2}"/>`).join("");
 
-  const spots = lightSpots(log.length, W);
+  const spots = lightSpots(log.length, W, inset + 190, inset && inset + 160);
   const lights = log.map((l, i) => ({ ...spots[i], id: l.id, c: colors[l.refId] || TASK_LIGHT })).filter((l) => l.x);
   const path = [...lights].sort((a, b) => a.x - b.x).map((l) => `${l.x.toFixed(1)} ${l.y.toFixed(1)}`).join("L");
 

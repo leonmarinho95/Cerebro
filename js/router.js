@@ -59,6 +59,9 @@ async function renderCurrent() {
   const activeTab = MORE_CHILDREN.includes(path) ? "/mais" : path;
   document.querySelectorAll(".tab[data-route]").forEach((tab) => {
     tab.classList.toggle("active", tab.dataset.route === activeTab);
+    // No menu lateral cada tela tem o próprio item: marca o exato.
+    if (tab.dataset.route === path) tab.setAttribute("aria-current", "page");
+    else tab.removeAttribute("aria-current");
   });
 
   const cleanup = await config.render(view, appCtx);

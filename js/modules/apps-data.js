@@ -27,6 +27,7 @@ export function linkedApps(uid) {
 }
 function save(uid, links) {
   try { localStorage.setItem(key(uid), JSON.stringify(links)); } catch { /* sem armazenamento: vale só agora */ }
+  window.dispatchEvent(new Event("apps-changed")); // menu lateral
 }
 export function setShowValues(uid, id, values) {
   const links = linkedApps(uid);

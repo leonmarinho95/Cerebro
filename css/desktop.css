@@ -1,0 +1,100 @@
+/* ============================================================
+   Tela larga (computador e tablet deitado).
+   Este arquivo só ACRESCENTA regras dentro de @media: no celular nada muda.
+   Os limites precisam ser iguais aos de js/lib/screen.js.
+   ============================================================ */
+.side-only, .key { display: none; }
+
+@media (min-width: 800px) and (min-height: 480px) {
+  .shell { --side: 224px; --content: 1160px; --inset: max(32px, calc((100cqw - var(--side) - var(--content)) / 2)); }
+  #app.shell {
+    max-width: none; min-height: 100vh; container-type: inline-size;
+    display: grid; grid-template: auto 1fr / var(--side) minmax(0, 1fr);
+  }
+  .shell .topbar { grid-area: 1 / 2; padding: 18px var(--inset) 10px; }
+  .shell .topbar h1 { font-size: 1.6rem; }
+  .shell .view { grid-area: 2 / 2; padding: 4px var(--inset) 48px; }
+
+  /* ---- Menu lateral (a mesma barra, em pé) ---- */
+  .shell .bottombar {
+    grid-area: 1 / 1 / 3 / 2;
+    position: sticky; top: 0; left: auto; bottom: auto; transform: none;
+    width: auto; max-width: none; height: 100vh; padding: 20px 12px;
+    flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 2px;
+    border-top: none; border-right: 1px solid var(--border); overflow-y: auto;
+  }
+  .side-only { display: flex; }
+  .side-brand { order: -2; padding: 0 12px 16px; font: 800 1.35rem/1.2 var(--font-display); letter-spacing: -0.02em; }
+  .side-brand span { color: var(--accent); }
+  .side-title { margin: 16px 12px 4px; font-size: 0.8rem; font-weight: 600; color: var(--text-mute); }
+  .shell .tab {
+    flex: none; flex-direction: row; justify-content: flex-start; gap: 12px;
+    min-height: 42px; padding: 0 12px; border-radius: 10px;
+    font-size: 0.94rem; font-weight: 600; letter-spacing: 0; color: var(--text-soft); text-decoration: none;
+  }
+  .shell .tab svg { width: 20px; height: 20px; flex: none; }
+  .shell .tab:hover { background: var(--surface-2); color: var(--text); }
+  .shell .tab.active { color: var(--text-soft); }
+  .shell .tab[aria-current] { background: var(--surface-3); color: var(--text); }
+  .shell .tab[aria-current] svg { color: var(--accent); }
+  .shell .tab:not(.capture):active { transform: none; }
+  .shell .tab.capture { order: -1; padding: 0; margin-bottom: 12px; min-height: 46px; }
+  .shell .tab.capture:hover { background: none; }
+  .capture-btn {
+    position: static; transform: none; width: 100%; height: 46px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: flex-start; gap: 10px; padding: 0 12px;
+    font-size: 0.96rem; box-shadow: none;
+  }
+  .capture-btn svg { width: 20px; height: 20px; }
+  .capture-btn:active { transform: scale(0.98); }
+  .capture-btn .side-only { flex: 1; }
+  .key {
+    display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px;
+    border: 1px solid currentColor; border-radius: 6px; font-size: 0.76rem; font-weight: 600; opacity: 0.75;
+  }
+  /* O menu já mostra tudo: em "Mais" sobra só a aparência. */
+  .shell .more-menu { display: none; }
+  .shell .theme-switch { max-width: 420px; }
+
+  /* ---- Hoje ---- */
+  .shell .sky { margin: 0 calc(-1 * var(--inset)); }
+  .shell .sky-text { left: var(--inset); }
+  .shell .sky-quote { padding-inline: var(--inset); }
+  .shell .sky-quote-text { font-size: 1.2rem; }
+  .shell .tiles { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); }
+
+  /* ---- Listas em cartões, tantas colunas quantas couberem ---- */
+  .shell :is(#routines-list, #ev-list, #notes-list, #proj-list, #qt-list) {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 0 12px; align-items: start;
+  }
+  .shell :is(#routines-list, #ev-list, #notes-list, #proj-list, #qt-list) > * { grid-column: 1 / -1; min-width: 0; }
+  .shell :is(#routines-list, #ev-list, #notes-list, #proj-list, #qt-list) > :is(.routine-row, .ev-row, .note-card, .proj-row, .qt-row) { grid-column: auto; }
+  .shell :is(.qt-filter, .notes-search) { max-width: 520px; }
+  .shell :is(#tasks-mode) { max-width: 420px; }
+
+  /* ---- Janelas, busca e avisos ---- */
+  .modal { max-width: 560px; }
+  .search-overlay { max-width: none; padding: 8vh 24px; background: rgba(6, 9, 13, 0.7); }
+  .search-overlay > * { width: 100%; max-width: 680px; margin: 0 auto; background: var(--surface-1); }
+  .search-bar { border-radius: 18px 18px 0 0; }
+  .search-results { flex: 0 1 auto; border-radius: 0 0 18px 18px; }
+  .toast { bottom: 28px; }
+}
+
+@media (min-width: 1100px) and (min-height: 480px) {
+  .shell { --side: 244px; }
+
+  .shell .today { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 0 32px; align-items: start; }
+  .shell .today > :not(#side) { grid-column: 1; }
+  .shell #side { grid-area: 1 / 2 / 4 / 3; padding-top: 40px; }
+  .shell .today:has(#side:empty) { grid-template-columns: minmax(0, 760px); }
+
+  .shell .tasks-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 36px; align-items: start; }
+  .shell .tasks-cols > * { min-width: 0; }
+  .shell #tasks-mode { display: none; }
+
+  .shell .rd-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; align-items: start; }
+  .shell .rd-cols > div:last-child > .section-title:first-child { margin-top: 4px; }
+  .shell :is(.app-list) { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+  .shell .app-list .app-card { margin: 0; }
+}

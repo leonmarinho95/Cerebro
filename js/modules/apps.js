@@ -16,7 +16,7 @@ export function renderApps(container, ctx) {
     const links = linkedApps(uid);
     container.innerHTML = `
       <p class="list-sub" style="margin:4px 2px 14px">Conecte para ver um resumo na tela Hoje. Vale só para a sua conta e neste aparelho, e nada é alterado no outro app.</p>
-      ${Object.entries(APPS).map(([id, a]) => {
+      <div class="app-list">${Object.entries(APPS).map(([id, a]) => {
         const link = links[id];
         return `
         <section class="app-card">
@@ -31,7 +31,7 @@ export function renderApps(container, ctx) {
             : `<button class="btn-primary" data-on="${id}" ${busy ? "disabled" : ""}>${busy === id ? "Conectando…" : "Conectar"}</button>`}
           </div>` : ""}
         </section>`;
-      }).join("")}`;
+      }).join("")}</div>`;
   }
 
   const onClick = async (e) => {

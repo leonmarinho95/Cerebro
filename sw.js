@@ -3,10 +3,11 @@
 // O SDK do Firebase e as fontes vêm de CDN e são tratados pela rede/cache do
 // navegador; a persistência de dados do Firestore já é offline-first.
 
-const CACHE = "cerebro-shell-v33";
+const CACHE = "cerebro-shell-v34";
 const SHELL = [
   "./index.html",
   "./css/app.css",
+  "./css/desktop.css",
   "./manifest.json",
   "./js/main.js",
   "./js/router.js",
@@ -16,6 +17,7 @@ const SHELL = [
   "./js/lib/dates.js",
   "./js/lib/util.js",
   "./js/lib/icons.js",
+  "./js/lib/screen.js",
   "./js/lib/ui.js",
   "./js/lib/theme.js",
   "./js/modules/routines-logic.js",

@@ -12,6 +12,7 @@ import { openSnooze } from "./snooze.js";
 import { renderRadar, chipField, wireChips } from "./deadlines.js";
 import { DEADLINE_LEADS, REPEATS, DEFAULT_DEADLINE_LEAD, dateLabel, warnDate } from "./deadlines-logic.js";
 import { googleCalendarUrl } from "./events-logic.js";
+import { DESKTOP, isDesktop, onScreenChange } from "../lib/screen.js";
 import { splitProjectTasks } from "./projects-logic.js";
 import { openModal, toast, confirmModal } from "../lib/ui.js";
 import { escapeHtml, parseTags } from "../lib/util.js";
@@ -61,13 +62,17 @@ export function renderTasks(container, ctx) {
       <button class="theme-opt" data-mode="list">Lista</button>
       <button class="theme-opt" data-mode="radar">Radar de prazos</button>
     </div>
-    <div id="tasks-list"></div>
+    <div class="tasks-cols">
+      <div id="tasks-list"></div>
+      <div id="tasks-radar"></div>
+    </div>
   `;
 
   document.getElementById("add-task").addEventListener("click", () => openTaskForm(uid));
 
   const listEl = document.getElementById("tasks-list");
   const subEl = document.getElementById("tasks-sub");
+  const radarEl = document.getElementById("tasks-radar");
 
   const modeBtns = container.querySelectorAll("[data-mode]");
 
@@ -76,12 +81,16 @@ export function renderTasks(container, ctx) {
 
   function paint() {
     modeBtns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+    // Celular: um modo por vez. Computador: lista e radar lado a lado.
+    const both = isDesktop();
+    listEl.hidden = !both && mode === "radar";
+    radarEl.hidden = !both && mode !== "radar";
     if (state.tasks === null) return;
-    if (mode === "radar") {
-      renderRadar(listEl, subEl, state.tasks, {
+    if (!radarEl.hidden) {
+      renderRadar(radarEl, both ? document.createElement("p") : subEl, state.tasks, {
         done: (t) => finishTask(uid, t), edit: (t) => openTaskForm(uid, t),
       });
-      return;
+      if (!both) return;
     }
     const today = todayKey();
     const activeIds = new Set(
@@ -107,7 +116,9 @@ export function renderTasks(container, ctx) {
     paint();
   });
 
-  return () => { unsubT(); unsubP(); };
+  const unsubS = onScreenChange(DESKTOP, paint);
+
+  return () => { unsubT(); unsubP(); unsubS(); };
 }
 
 // Dentro de cada grupo de urgência, agrupa por projeto: soltas primeiro,

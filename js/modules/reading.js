@@ -54,11 +54,14 @@ export function renderReading(container, ctx) {
           <span class="qt-meta"><span>${escapeHtml(b.author)}</span><span>${label(b)}</span></span>
         </button>`).join("")}` : "");
     $("#rd-body").innerHTML =
+      `<div class="rd-cols"><div>` +
       (book ? bookCard(book, routine) : emptyCard(st.books.length)) +
       habitRow(st.settings, routine) +
+      `</div><div>` +
       (book ? quotesOf(book) + sessionsHtml(book) : "") +
       shelf("Na estante", paused, (b) => progressLabel(b, { short: true })) +
-      shelf("Terminados", done, (b) => (b.finishedDay ? shortDate(b.finishedDay) : ""));
+      shelf("Terminados", done, (b) => (b.finishedDay ? shortDate(b.finishedDay) : "")) +
+      `</div></div>`;
   }
 
   function bookCard(b, routine) {
