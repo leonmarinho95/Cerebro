@@ -39,11 +39,15 @@ import { pickQuote, reminderText, REMIND_LATER } from "./quotes-logic.js";
 import { watchBooks, watchReadingSettings } from "./reading-data.js";
 import { currentReading, progressLabel, readToday, unitLabel } from "./reading-logic.js";
 import { openReadingLog } from "./reading.js";
+import { APPS } from "./apps-config.js";
+import { linkedApps, watchApp } from "./apps-data.js";
+import { capitalSummary, garageSummary } from "./apps-logic.js";
 import { navigate } from "../router.js";
 
 const UPCOMING_WINDOW = 3;  // dias de antecipação em "Próximos dias"
 const RESTART_PER_DAY = 3;  // "Recomeçar": quantas rotinas por dia
 const DEADLINES_SHOWN = 4;
+const APP_ITEMS = 4;
 const NIGHT_HOUR = 20;      // a partir daqui aparece "Uma linha sobre hoje"
 const SKY_H = 304;
 const TASK_LIGHT = "#f2c14e";
@@ -81,6 +85,7 @@ export function renderDashboard(container, ctx) {
     showMore: false,
     quotes: null, quote: null, remindAfter: undefined,
     books: [], reading: {},
+    links: linkedApps(uid), apps: {},   // outros apps ligados neste aparelho
   };
   const drawn = {};
   const put = (sel, html) => {
@@ -164,6 +169,10 @@ export function renderDashboard(container, ctx) {
     }),
   ];
 
+  for (const id of Object.keys(state.links)) {
+    if (APPS[id]?.config) unsubs.push(watchApp(uid, id, (v) => { state.apps[id] = v; paint(); }));
+  }
+
   // A cada minuto o sol anda e "livre até" se atualiza.
   const timer = setInterval(() => {
     if (todayKey() !== today) { navigate("/hoje"); return; }
@@ -207,6 +216,7 @@ export function renderDashboard(container, ctx) {
       case "tasks": setTasksMode("list"); navigate("/tarefas"); break;
       case "radar": setTasksMode("radar"); navigate("/tarefas"); break;
       case "projects": navigate("/projetos"); break;
+      case "apps": navigate("/apps"); break;
     }
   }
 
@@ -325,7 +335,7 @@ function restHtml(v, state, today) {
       </div>`;
   }
   html += tiles.length ? `<div class="tiles">${tiles.join("")}</div>` : `<p class="dash-empty">Sem compromissos nem rotinas hoje.</p>`;
-  return html + deadlinesHtml(state.tasks, today) + soonHtml(state, today) + projectsHtml(state) + quotesHtml(state, today);
+  return html + deadlinesHtml(state.tasks, today) + appsHtml(state, today) + soonHtml(state, today) + projectsHtml(state) + quotesHtml(state, today);
 }
 
 // Lembrete de incluir frases: só quando as inéditas estão acabando.
@@ -389,6 +399,32 @@ function deadlinesHtml(tasks, today) {
       </button>`).join("")}
       ${list.length > DEADLINES_SHOWN ? `<button class="soon-item soon-btn" data-act="radar"><span class="soon-name">Mais ${list.length - DEADLINES_SHOWN}</span></button>` : ""}
     </div>`;
+}
+
+// Resumo, só leitura, dos apps conectados. Tocar abre o app.
+function appsHtml(state, today) {
+  return Object.keys(state.links).filter((id) => state.apps[id] && state.apps[id].state !== "loading").map((id) => {
+    const { state: st, data } = state.apps[id];
+    const app = APPS[id];
+    const title = `<div class="today-head"><h2 class="today-h">${app.name}</h2><a class="link-btn" href="${app.href}" target="_blank" rel="noopener" aria-label="Abrir ${app.name}">Abrir</a></div>`;
+    if (st !== "ok") {
+      return title + `<div class="soon-card"><button class="soon-item soon-btn" data-act="apps"><span class="soon-name">${
+        st === "denied" ? "Esta conta não tem acesso. Ver conexões" : "Conecte de novo para ver o resumo"}</span></button></div>`;
+    }
+    const sum = id === "capital" ? capitalSummary(data, !!state.links[id].values, today) : garageSummary(data, today);
+    const shown = sum.items.length === APP_ITEMS + 1 ? APP_ITEMS + 1 : APP_ITEMS; // nunca "Mais 1"
+    const more = sum.items.length - shown;
+    const link = `href="${app.href}" target="_blank" rel="noopener"`;
+    return title + `<div class="soon-card">
+      ${sum.items.slice(0, shown).map((i) => `
+        <a class="soon-item soon-btn" ${link}>
+          <span class="dl-dot u-${i.tone}"></span><span class="soon-name">${escapeHtml(i.title)}</span>
+          <span class="dl-days u-${i.tone}">${i.label}</span>
+        </a>`).join("") || `<div class="soon-item"><span class="soon-name">${sum.empty}</span></div>`}
+      ${more > 0 ? `<a class="soon-item soon-btn" ${link}><span class="soon-name">Mais ${more}</span></a>` : ""}
+      ${sum.facts.map((t) => `<div class="soon-item app-fact">${escapeHtml(t)}</div>`).join("")}
+    </div>`;
+  }).join("");
 }
 
 function soonHtml(state, today) {

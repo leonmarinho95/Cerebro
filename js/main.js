@@ -25,6 +25,7 @@ import { renderTags } from "./modules/tags.js";
 import { renderEvents } from "./modules/events.js";
 import { renderQuotes } from "./modules/quotes.js";
 import { renderReading } from "./modules/reading.js";
+import { renderApps } from "./modules/apps.js";
 import { openSearch } from "./modules/search.js";
 
 const appEl = document.getElementById("app");
@@ -140,6 +141,10 @@ function registerRoutes() {
   registerRoute("/leitura", {
     title: "Leitura",
     render: renderReading,
+  });
+  registerRoute("/apps", {
+    title: "Outros apps",
+    render: renderApps,
   });
   registerRoute("/frases", {
     title: "Frases",

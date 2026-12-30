@@ -56,6 +56,15 @@ export function renderMore(container, ctx) {
         <span class="more-arrow">${icons.chevron}</span>
       </button>
 
+      <button class="more-item" data-go="/apps">
+        <span class="more-icon">${icons.grid}</span>
+        <span class="more-text">
+          <span class="more-title">Outros apps</span>
+          <span class="more-sub">Abrir e conectar Capital, Garagem e outros</span>
+        </span>
+        <span class="more-arrow">${icons.chevron}</span>
+      </button>
+
       <button class="more-item" data-go="/tags">
         <span class="more-icon">${icons.tag}</span>
         <span class="more-text">
